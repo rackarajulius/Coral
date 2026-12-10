@@ -313,15 +313,27 @@ export function CommunityFeed() {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage, showingFeed, suggesting]);
 
+  if (personId) {
+    return (
+      <FeedLayout>
+        <PersonView key={personId} personId={personId} />
+      </FeedLayout>
+    );
+  }
+
+  if (companyProfileId) {
+    return (
+      <FeedLayout>
+        <CompanyView key={companyProfileId} profileId={companyProfileId} />
+      </FeedLayout>
+    );
+  }
+
   if (!showingFeed) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
         {postId ? (
           <PostPermalink postId={postId} />
-        ) : personId ? (
-          <PersonView key={personId} personId={personId} />
-        ) : companyProfileId ? (
-          <CompanyView key={companyProfileId} profileId={companyProfileId} />
         ) : browsingTides ? (
           <TidesView />
         ) : slug ? (
@@ -333,192 +345,183 @@ export function CommunityFeed() {
     );
   }
 
+  const toolbar = showHomeToolbar && (
+    <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-background px-4 pb-5 pt-6 sm:-mx-6 sm:px-6">
+      <div className={cn(READING_WIDTH, "flex items-center gap-3")}>
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = searchInput.trim();
+            navigate(q ? `/community/search?q=${encodeURIComponent(q)}` : "/community/search");
+          }}
+          className="relative min-w-0 flex-1"
+        >
+          <Search
+            className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search posts, spaces and #tags..."
+            aria-label="Search the community"
+            maxLength={60}
+            className="h-10 w-full rounded-full border border-border bg-card pl-12 pr-5 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground/20"
+          />
+        </form>
+        {/* Offered signed out too: the click asks for a sign-in and then
+            opens the composer, rather than hiding the way in. */}
+        <Button
+          size="sm"
+          className="shrink-0 gap-1.5 rounded-full bg-coral px-5 text-white hover:bg-coral/90"
+          onClick={() => requireAuth(() => setComposeOpen(true))}
+        >
+          <PenSquare className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">New post</span>
+          <span className="sr-only sm:hidden">New post</span>
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
-    // At least the window's height, so the rule beside the rail runs to the
-    // bottom of the screen even when there are only a few posts. No bottom
-    // padding here: the columns carry their own, so the rail's rule runs all
-    // the way down instead of stopping short above the grid's padding.
-    <div className="mx-auto grid min-h-[calc(100vh-3.5rem)] w-full max-w-[1120px] gap-6 px-4 sm:px-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      {/* The column spans the whole middle track so the search row's rule can
-          run edge to edge; what is read inside it keeps a reading width. */}
-      <div className={cn("w-full min-w-0 pb-6", !showHomeToolbar && "pt-6")}>
-        {/* Home's search and "New post" share the top row. Searching hands off to the
-            search page, which already does posts, spaces and #tags. Sticky
-            under the community's 3.5rem bar, so both stay put while the feed
-            scrolls beneath; -mx reaches across the page's side padding so the
-            rule below runs from the nav's border to the rail. */}
-        {showHomeToolbar && (
-          <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-background px-4 pb-5 pt-6 sm:-mx-6 sm:px-6">
-            <div className={cn(READING_WIDTH, "flex items-center gap-3")}>
-              <form
-                role="search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = searchInput.trim();
-                  navigate(q ? `/community/search?q=${encodeURIComponent(q)}` : "/community/search");
-                }}
-                className="relative min-w-0 flex-1"
-              >
-                <Search
-                  className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search posts, spaces and #tags..."
-                  aria-label="Search the community"
-                  maxLength={60}
-                  className="h-10 w-full rounded-full border border-border bg-card pl-12 pr-5 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground/20"
-                />
-              </form>
-              {/* Offered signed out too: the click asks for a sign-in and then
-                  opens the composer, rather than hiding the way in. */}
-              <Button
-                size="sm"
-                className="shrink-0 gap-1.5 rounded-full bg-coral px-5 text-white hover:bg-coral/90"
-                onClick={() => requireAuth(() => setComposeOpen(true))}
-              >
-                <PenSquare className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">New post</span>
-                <span className="sr-only sm:hidden">New post</span>
-              </Button>
-            </div>
+    <FeedLayout toolbar={toolbar}>
+      {/* Every slice but Home keeps a heading, so what you are looking at
+          is always named; the main feed has none. */}
+      {view !== null && (
+        // "← Following", as X's "← Follow": back to where the reader came
+        // from, with the line under the title kept in line with it.
+        <header className="mb-5 flex items-start gap-2">
+          <BackButton className="-mt-0.5" />
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              {VIEW_COPY[viewKey].title}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {view === "following"
+                ? FOLLOWING_TABS.find((t) => t.id === followingTab)!.blurb
+                : VIEW_COPY[viewKey].blurb}
+            </p>
           </div>
-        )}
+        </header>
+      )}
 
-        <div className={READING_WIDTH}>
-          {/* Every slice but Home keeps a heading, so what you are looking at
-              is always named; the main feed has none. */}
-          {view !== null && (
-            // "← Following", as X's "← Follow": back to where the reader came
-            // from, with the line under the title kept in line with it.
-            <header className="mb-5 flex items-start gap-2">
-              <BackButton className="-mt-0.5" />
-              <div className="min-w-0">
-                <h1 className="font-display text-2xl font-semibold tracking-tight">
-                  {VIEW_COPY[viewKey].title}
-                </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {view === "following"
-                    ? FOLLOWING_TABS.find((t) => t.id === followingTab)!.blurb
-                    : VIEW_COPY[viewKey].blurb}
-                </p>
-              </div>
-            </header>
-          )}
+      {view === "following" && (
+        <div role="tablist" aria-label="Following" className="mb-4 flex gap-1 overflow-x-auto border-b border-border no-scrollbar">
+          {FOLLOWING_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={followingTab === t.id}
+              onClick={() => chooseFollowingTab(t.id)}
+              className={cn(
+                "relative shrink-0 px-4 py-2.5 text-sm font-medium transition-colors",
+                followingTab === t.id ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              {followingTab === t.id && (
+                <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden="true" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
-          {view === "following" && (
-            <div role="tablist" aria-label="Following" className="mb-4 flex gap-1 overflow-x-auto border-b border-border no-scrollbar">
-              {FOLLOWING_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={followingTab === t.id}
-                  onClick={() => chooseFollowingTab(t.id)}
-                  className={cn(
-                    "relative shrink-0 px-4 py-2.5 text-sm font-medium transition-colors",
-                    followingTab === t.id ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t.label}
-                  {followingTab === t.id && (
-                    <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden="true" />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
+      {/* The dialog also serves Create links and empty-feed actions. */}
+      <PostComposer
+        spaceId={null}
+        open={composeOpen}
+        onOpenChange={(open) => {
+          setComposeOpen(open);
+          if (!open) setComposeAsCompany(false);
+        }}
+        showPrompt={false}
+        startPurpose={startingPurpose(view, side)}
+        startAsCompany={composeAsCompany}
+      />
 
-          {/* The dialog also serves Create links and empty-feed actions. */}
-          <PostComposer
-            spaceId={null}
-            open={composeOpen}
-            onOpenChange={(open) => {
-              setComposeOpen(open);
-              if (!open) setComposeAsCompany(false);
-            }}
-            showPrompt={false}
-            startPurpose={startingPurpose(view, side)}
-            startAsCompany={composeAsCompany}
+      {suggesting ? (
+        <FollowSuggestions tab={followingTab === "professionals" ? "professionals" : "people"} />
+      ) : (
+        <>
+          {/* "3 new posts": what others have posted since this feed loaded. */}
+          <NewPostsButton
+            feedKey={["community-posts", "feed", view]}
+            params={{ filter: isPersonalView(view) ? view : undefined, section: isSectionView(view) ? view : undefined }}
+            newestAt={feedPosts[0]?.createdAt}
           />
 
-          {suggesting ? (
-            <FollowSuggestions tab={followingTab === "professionals" ? "professionals" : "people"} />
-          ) : (
-            <>
-              {/* "3 new posts": what others have posted since this feed loaded. */}
-              <NewPostsButton
-                feedKey={["community-posts", "feed", view]}
-                params={{ filter: isPersonalView(view) ? view : undefined, section: isSectionView(view) ? view : undefined }}
-                newestAt={feedPosts[0]?.createdAt}
-              />
+          {posts.isLoading && <PostListSkeleton />}
 
-              {posts.isLoading && <PostListSkeleton />}
-
-              {posts.isError && (
-                <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-destructive">Couldn't load the feed</p>
-                    <p className="mt-1 text-sm text-destructive/90">{(posts.error as Error).message}</p>
-                    <Button variant="outline" size="sm" className="mt-3" onClick={() => void posts.refetch()}>
-                      Try again
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {posts.isSuccess && feedPosts.length === 0 && (
-                <EmptyFeed view={view} onCompose={() => requireAuth(() => setComposeOpen(true))} />
-              )}
-
-              <div className="space-y-2">
-                {feedPosts.map((post, i, all) => (
-                  <Fragment key={post.id}>
-                    <div data-feed-post={post.id}>
-                      <FeedPost post={post} />
-                    </div>
-                    {/* After the last post when there are fewer than three. */}
-                    {showSuggestions && i === Math.min(SUGGESTIONS_AFTER, all.length) - 1 && <SuggestedSpaces />}
-                  </Fragment>
-                ))}
+          {posts.isError && (
+            <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-destructive">Couldn't load the feed</p>
+                <p className="mt-1 text-sm text-destructive/90">{(posts.error as Error).message}</p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => void posts.refetch()}>
+                  Try again
+                </Button>
               </div>
-
-              <div ref={sentinelRef} aria-hidden="true" />
-
-              {/* The next page arrives where it will sit, shaped like what it is. */}
-              {isFetchingNextPage && (
-                <div className="mt-2">
-                  <PostListSkeleton count={1} label="Loading more posts" />
-                </div>
-              )}
-
-              {/* A failed page stops the automatic loading, so it does not retry
-                  in a loop; the reader decides when to try again. */}
-              {isFetchNextPageError && (
-                <div className="flex flex-col items-center gap-2 py-6 text-sm text-muted-foreground">
-                  <p>Couldn't load more posts.</p>
-                  <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
-                    Try again
-                  </Button>
-                </div>
-              )}
-
-              {feedPosts.length > 0 && !hasNextPage && !isFetchingNextPage && (
-                <p className="py-6 text-center text-xs text-muted-foreground">You're all caught up.</p>
-              )}
-            </>
+            </div>
           )}
-        </div>
-      </div>
 
-      {/* Beside the feed only: a space, a post or the marketplace needs the
-          width more than it needs a sidebar. Ruled off from the middle column
-          by its own left border, full height; the search row's rule reaches
-          across the gap to meet it. */}
+          {posts.isSuccess && feedPosts.length === 0 && (
+            <EmptyFeed view={view} onCompose={() => requireAuth(() => setComposeOpen(true))} />
+          )}
+
+          <div className="space-y-2">
+            {feedPosts.map((post, i, all) => (
+              <Fragment key={post.id}>
+                <div data-feed-post={post.id}>
+                  <FeedPost post={post} />
+                </div>
+                {/* After the last post when there are fewer than three. */}
+                {showSuggestions && i === Math.min(SUGGESTIONS_AFTER, all.length) - 1 && <SuggestedSpaces />}
+              </Fragment>
+            ))}
+          </div>
+
+          <div ref={sentinelRef} aria-hidden="true" />
+
+          {/* The next page arrives where it will sit, shaped like what it is. */}
+          {isFetchingNextPage && (
+            <div className="mt-2">
+              <PostListSkeleton count={1} label="Loading more posts" />
+            </div>
+          )}
+
+          {/* A failed page stops the automatic loading, so it does not retry
+              in a loop; the reader decides when to try again. */}
+          {isFetchNextPageError && (
+            <div className="flex flex-col items-center gap-2 py-6 text-sm text-muted-foreground">
+              <p>Couldn't load more posts.</p>
+              <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {feedPosts.length > 0 && !hasNextPage && !isFetchingNextPage && (
+            <p className="py-6 text-center text-xs text-muted-foreground">You're all caught up.</p>
+          )}
+        </>
+      )}
+    </FeedLayout>
+  );
+}
+
+function FeedLayout({ children, toolbar }: { children: React.ReactNode; toolbar?: React.ReactNode }) {
+  return (
+    <div className="mx-auto grid min-h-[calc(100vh-3.5rem)] w-full max-w-[1120px] gap-6 px-4 sm:px-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className={cn("w-full min-w-0 pb-6", !toolbar && "pt-6")}>
+        {toolbar}
+        <div className={READING_WIDTH}>{children}</div>
+      </div>
       <aside className="hidden pb-6 pt-6 xl:block xl:border-l xl:border-border xl:pl-6">
         <div className="sticky top-20">
           <CommunityRightRail />
