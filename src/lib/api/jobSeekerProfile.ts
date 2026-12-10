@@ -1,6 +1,6 @@
 import supabase from "@/lib/supabase";
 import { fitImage, IMAGE_SIZES } from "@/lib/imageResize";
-import { splitLocation, type LocationParts } from "@/lib/location/places";
+import { formatLocation, splitLocation, type LocationParts } from "@/lib/location/places";
 
 /** Re-exported where they always were; they live with the other place helpers. */
 export { splitLocation, type LocationParts };
@@ -329,6 +329,7 @@ export async function uploadPortfolioImage(file: File): Promise<string> {
 
 export interface ParsedResume {
   name: string;
+  currentLocation?: LocationParts;
   headline: string;
   summary: string;
   skills: string[];
@@ -378,7 +379,7 @@ export async function analyzeRoleReadiness(targetRole: string): Promise<RoleRead
   return json.data as RoleReadiness;
 }
 
-/** Uploads a resume (PDF/DOCX/TXT) and returns AI-extracted structured data. Stateless — no file is stored. */
+/** Saves the account's resume and returns the extracted fields for review. */
 export async function parseResume(file: File): Promise<ParsedResume> {
   const form = new FormData();
   form.append("file", file);
@@ -496,18 +497,16 @@ export interface SyncedProfileFields {
 export function mapServerProfileToSyncedFields(
   server: ServerJobSeekerProfile,
 ): SyncedProfileFields {
+  const locationParts = {
+    city: server.city ?? "",
+    state: server.state ?? "",
+    country: server.country ?? "",
+  };
   return {
     about: server.summary ?? "",
     headline: server.headline ?? "",
-    location: [server.city, server.state, server.country]
-      .map((part) => part?.trim())
-      .filter(Boolean)
-      .join(", "),
-    locationParts: {
-      city: server.city ?? "",
-      state: server.state ?? "",
-      country: server.country ?? "",
-    },
+    location: formatLocation(locationParts),
+    locationParts,
     languages: Array.isArray(server.languages) ? server.languages : [],
     skillNames: Array.isArray(server.skills) ? server.skills : [],
     openToWork: !!server.openToWork,
@@ -1026,7 +1025,7 @@ export async function getMyResumeFile(): Promise<StoredResumeFile | null> {
   const res = await fetch(`${API_BASE_URL}/job-seekers/me/resume`, {
     headers: await authHeaders(),
   });
-  if (!res.ok) return null;
+  if (!res.ok) await parseError(res, "Could not load your resume");
   return ((await res.json())?.data ?? null) as StoredResumeFile | null;
 }
 

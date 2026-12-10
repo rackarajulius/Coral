@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import {
   STEP_META,
@@ -24,6 +25,7 @@ const PROFILE_INSTEAD_OF_ONBOARDING =
 export default function Onboarding() {
   const { user, isLoading, isAuthenticated } = useAuth();
   const { step, completed, data, direction, submitting, set, next, back } = useOnboardingForm();
+  const [resumeBusy, setResumeBusy] = useState(false);
 
   // Redirect guards
   if (!isLoading && !isAuthenticated) return <Navigate to="/login" replace />;
@@ -37,7 +39,7 @@ export default function Onboarding() {
     return <RedirectWithNotice to="/jobseeker/profile" message={PROFILE_INSTEAD_OF_ONBOARDING} />;
   }
   if (accountSide(user) === 'provider') return <Navigate to="/provider" replace />;
-  if (!isLoading && user?.status && user.status !== 'PENDING_ONBOARDING') {
+  if (!submitting && !isLoading && user?.status && user.status !== 'PENDING_ONBOARDING') {
     return <Navigate to="/jobseeker/profile" replace />;
   }
 
@@ -70,11 +72,11 @@ export default function Onboarding() {
 
                 {step === 1 && <StepOne data={data} set={set} />}
                 {step === 2 && <StepTwo data={data} set={set} />}
-                {step === 3 && <StepThree data={data} set={set} />}
+                {step === 3 && <StepThree data={data} set={set} busy={resumeBusy} onBusyChange={setResumeBusy} />}
                 {step === 4 && <StepFour data={data} set={set} />}
               </div>
 
-              <StepNavigation step={step} onBack={back} onNext={next} loading={submitting} />
+              <StepNavigation step={step} onBack={back} onNext={next} loading={submitting || resumeBusy} />
             </div>
           </section>
         </main>

@@ -2,14 +2,21 @@ import type { FormData } from '../../data/onboarding/types';
 import FieldLabel from './FieldLabel';
 import ResumeUploader from './ResumeUploader';
 
-const StepThree = ({ data, set }: { data: FormData; set: (d: Partial<FormData>) => void }) => {
+const StepThree = ({ data, set, busy, onBusyChange }: {
+  data: FormData;
+  set: (d: Partial<FormData>) => void;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+}) => {
   return (
     <div className="space-y-7">
       <div className="space-y-3">
         <FieldLabel>Resume</FieldLabel>
         <ResumeUploader
           resume={data.resume}
-          onChange={(r) => set({ resume: r })}
+          busy={busy}
+          onBusyChange={onBusyChange}
+          onChange={(r) => set(r ? { resume: r } : { resume: null, parsed: null })}
           onParsed={(p) =>
             set({
               parsed: p,

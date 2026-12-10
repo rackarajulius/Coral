@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { onAfterSignOut, onBeforeSignOut } from '@/lib/signOutHooks';
 import { personName } from '@/lib/personName';
 import { clearResumeImportStash } from '@/lib/resumeImportStash';
+import { formatLocation } from '@/lib/location/places';
 import type { PublicProject } from '@/lib/api/profileProjects';
 import type { DoneWorkSummary } from '@/lib/api/marketplace';
 import {
@@ -199,6 +200,10 @@ export interface ProfileData {
   contactLinks: ContactLinks;
 }
 
+type ProfileInfoUpdate = Partial<Pick<ProfileData, 'name' | 'headline' | 'openToWork' | 'discoverable' | 'connections' | 'avatarUrl' | 'phone' | 'workEligibility' | 'workPermitExpiry' | 'bannerUrl' | 'introVideoUrl'>> & {
+  location?: string | LocationParts;
+};
+
 interface HistoryState {
   profile: ProfileData;
   timestamp: number;
@@ -250,7 +255,7 @@ interface ProfileContextType {
   deletePortfolioItem: (id: number) => void;
   
   // Profile info actions
-  updateProfileInfo: (info: Partial<Pick<ProfileData, 'name' | 'headline' | 'location' | 'openToWork' | 'discoverable' | 'connections' | 'avatarUrl' | 'phone' | 'workEligibility' | 'workPermitExpiry' | 'bannerUrl' | 'introVideoUrl'>>) => void;
+  updateProfileInfo: (info: ProfileInfoUpdate) => void;
 
   // Account settings actions
   updateNotificationSettings: (settings: Partial<NotificationSettings>) => void;
@@ -1236,8 +1241,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, [updateProfile, reportSyncError, canSyncProfile]);
   
   // Profile info actions
-  const updateProfileInfo = useCallback((info: Partial<Pick<ProfileData, 'name' | 'headline' | 'location' | 'openToWork' | 'discoverable' | 'connections' | 'avatarUrl' | 'phone' | 'workEligibility' | 'workPermitExpiry' | 'bannerUrl' | 'introVideoUrl'>>) => {
-    const { name, ...rest } = info;
+  const updateProfileInfo = useCallback((info: ProfileInfoUpdate) => {
+    const { name, location, ...rest } = info;
 
     /**
      * The name is not a profile field, so it is not stored like one. It goes
@@ -1262,7 +1267,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       }).catch(reportSyncError);
     }
 
-    updateProfile(prev => ({ ...prev, ...rest }));
+    const locationText = typeof location === 'object' ? formatLocation(location) : location;
+    if (typeof location === 'object') {
+      loadedLocationRef.current = { text: locationText, parts: location };
+    }
+    updateProfile(prev => ({ ...prev, ...rest, location: locationText ?? prev.location }));
   }, [updateProfile, updateUser, reportSyncError]);
 
   // Account settings actions

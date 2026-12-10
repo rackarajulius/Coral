@@ -14,6 +14,7 @@ import {
 } from '@/lib/api/jobSeekerProfile';
 import { ResumeImportDialog } from './ResumeImportDialog';
 import { useProfile } from '@/contexts/ProfileContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { takeStashedResumeImport } from '@/lib/resumeImportStash';
 
 /** Matches the server's own limit, so the refusal happens before the upload. */
@@ -44,6 +45,7 @@ const ResumeSection = () => {
   const [parsed, setParsed] = useState<ParsedResume | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const { isLoading: profileLoading } = useProfile();
+  const { user } = useAuth();
 
   /**
    * Picks up a parse left by onboarding.
@@ -61,10 +63,11 @@ const ResumeSection = () => {
     }
   }, [profileLoading]);
 
-  const file = useQuery({ queryKey: ['my-resume-file'], queryFn: getMyResumeFile, retry: false });
+  const file = useQuery({ queryKey: ['my-resume-file', user?.id], queryFn: getMyResumeFile, enabled: !!user, retry: false });
   const summary = useQuery({
-    queryKey: ['my-resume-summary'],
+    queryKey: ['my-resume-summary', user?.id],
     queryFn: getStoredResumeSummary,
+    enabled: !!user,
     retry: false,
   });
 
@@ -205,7 +208,16 @@ const ResumeSection = () => {
         </div>
       )}
 
-      {!loading && !stored && (
+      {!loading && !stored && file.isError && (
+        <div role="alert" className="rounded-lg border border-border p-4 text-sm">
+          <p>Couldn’t load your saved resume.</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void file.refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {!loading && !stored && !file.isError && (
         <div className="rounded-lg border border-dashed border-gray-300 dark:border-gray-600 p-6 text-center">
           <p className="text-sm font-medium text-gray-900 dark:text-white">No resume yet</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">

@@ -73,6 +73,7 @@ export interface ParsedResumeCertification {
 
 export interface ParsedResume {
   name: string;
+  currentLocation?: { city: string; state: string; country: string };
   headline: string;
   summary: string;
   skills: string[];
@@ -500,6 +501,7 @@ export class AiService {
       'resume text and return ONLY a valid JSON object with this exact shape:',
       '{',
       "  \"name\": string,                // the candidate's full name",
+      '  "currentLocation": { "city": string, "state": string, "country": string } | null,',
       '  "headline": string,            // concise professional headline',
       '  "summary": string,             // 2-4 sentence professional summary',
       '  "skills": string[],            // up to 15 distinct skills',
@@ -508,6 +510,9 @@ export class AiService {
       '  "educations": [{ "degree": string, "school": string, "location": string, "period": string, "description": string }],',
       '  "certifications": [{ "name": string, "issuer": string, "issueDate": string, "expirationDate": string, "credentialId": string }]',
       '}',
+      'Use currentLocation only for the candidate’s own current home or base stated in their contact details or personal statement.',
+      'Keep only the city, state/province and country given there. Omit street addresses and postal codes. Leave missing parts empty.',
+      'Return null if their current location is unclear. Never infer it from employers, schools, nationality, phone numbers or relocation preferences.',
       'Format "period" as a human-readable range like "Jan 2022 - Present" or "2015 - 2019".',
       'For education with only a graduation year, give that one year, e.g. "2018".',
       'Certifications are professional certificates and licences (e.g. "AWS Certified',
@@ -526,6 +531,12 @@ export class AiService {
 
   private normalizeParsedResume(raw: Record<string, unknown>): ParsedResume {
     const str = (value: unknown): string => this.asString(value) ?? '';
+    const place = (raw.currentLocation ?? {}) as Record<string, unknown>;
+    const currentLocation = {
+      city: str(place.city).slice(0, 100),
+      state: str(place.state).slice(0, 100),
+      country: str(place.country).slice(0, 100),
+    };
     const list = (value: unknown): Record<string, unknown>[] =>
       Array.isArray(value) ? (value.filter((v) => v && typeof v === 'object') as Record<string, unknown>[]) : [];
 
@@ -564,6 +575,7 @@ export class AiService {
 
     return {
       name: str(raw.name),
+      ...(Object.values(currentLocation).some(Boolean) && { currentLocation }),
       headline: str(raw.headline),
       summary: str(raw.summary),
       skills: this.asStringArray(raw.skills, 15),

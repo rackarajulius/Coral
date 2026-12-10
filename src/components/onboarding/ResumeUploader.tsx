@@ -3,26 +3,29 @@ import { UploadCloud, FileCheck2, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { FormData } from '../../data/onboarding/types';
-import { parseResume, type ParsedResume } from '@/lib/api/jobSeekerProfile';
+import { deleteMyResumeFile, parseResume, type ParsedResume } from '@/lib/api/jobSeekerProfile';
 
 const ResumeUploader = ({
   resume,
+  busy,
+  onBusyChange,
   onChange,
   onParsed,
 }: {
   resume: FormData['resume'];
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
   onChange: (r: FormData['resume']) => void;
   onParsed: (parsed: ParsedResume) => void;
 }) => {
   const [dragOver, setDragOver] = useState(false);
-  const [uploading, setUploading] = useState(false);
 
   const handleFile = async (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
       toast.error('Resume must be under 10MB');
       return;
     }
-    setUploading(true);
+    onBusyChange(true);
     try {
       const parsed = await parseResume(file);
       onChange({ name: file.name, size: file.size, uploadedAt: new Date() });
@@ -31,7 +34,7 @@ const ResumeUploader = ({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read that file');
     } finally {
-      setUploading(false);
+      onBusyChange(false);
     }
   };
 
@@ -51,8 +54,17 @@ const ResumeUploader = ({
           <Check className="h-3 w-3" strokeWidth={3} /> Parsed
         </span>
         <button
-          onClick={() => {
-            onChange(null);
+          disabled={busy}
+          onClick={async () => {
+            onBusyChange(true);
+            try {
+              await deleteMyResumeFile();
+              onChange(null);
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : 'Could not remove your resume');
+            } finally {
+              onBusyChange(false);
+            }
           }}
           className="h-8 w-8 rounded-lg flex items-center justify-center hover:bg-gray-100"
           aria-label="Remove resume"
@@ -79,11 +91,11 @@ const ResumeUploader = ({
       className={cn(
         'flex flex-col items-center justify-center gap-3 rounded-[16px] border-2 border-dashed cursor-pointer transition-all duration-200 py-12 px-6 text-center',
         dragOver ? 'bg-gray-50 border-orange-400' : 'bg-white hover:bg-gray-50',
-        uploading && 'pointer-events-none opacity-80',
+        busy && 'pointer-events-none opacity-80',
       )}
     >
       <div className="h-12 w-12 rounded-2xl flex items-center justify-center">
-        {uploading ? (
+        {busy ? (
           <div className="h-5 w-5 rounded-full border-2 border-orange-500 border-t-transparent animate-spin" />
         ) : (
           <UploadCloud className="h-6 w-6 text-gray-500" />
@@ -91,7 +103,7 @@ const ResumeUploader = ({
       </div>
       <div>
         <div className="text-[15px] font-semibold">
-          {uploading ? 'Reading your resume…' : 'Drag and drop your resume'}
+          {busy ? 'Reading your resume…' : 'Drag and drop your resume'}
         </div>
         <div className="text-[13px] mt-1 text-gray-500">
           or <span className="font-medium text-orange-600">browse files</span> — PDF, DOC, DOCX up to 10MB
@@ -101,7 +113,7 @@ const ResumeUploader = ({
         type="file"
         accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
         className="hidden"
-        disabled={uploading}
+        disabled={busy}
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';

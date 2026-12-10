@@ -6,6 +6,10 @@ export interface LocationParts {
   country: string;
 }
 
+export function formatLocation({ city, state, country }: LocationParts): string {
+  return [city, state, country].map((part) => part.trim()).filter(Boolean).join(", ");
+}
+
 /**
  * "Kampala, Uganda" → the three columns the backend stores it in.
  *

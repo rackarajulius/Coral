@@ -752,7 +752,7 @@ export class JobSeekersService {
     });
   }
 
-  // --- Resume parsing (stateless: extract text + AI parse, no storage) ---
+  // --- Resume upload and extraction ---
 
   async parseResume(file: Express.Multer.File, userId?: string): Promise<ParsedResume> {
     const text = await this.extractResumeText(file);
@@ -774,12 +774,7 @@ export class JobSeekersService {
       parsed = await this.aiService.parseResume(text);
     } catch (err) {
       if (userId) {
-        await this.storeResumeFile(userId, file);
-        // No summary can describe this file, and a stale one from the previous
-        // file would be worse than none — it would be attributed to this upload.
-        await this.prisma.jobSeekerProfile
-          .updateMany({ where: { userId }, data: { parsedResume: Prisma.DbNull } })
-          .catch(() => undefined);
+        await this.storeResumeFile(userId, file, null);
       }
       this.logger.warn(
         `Resume stored but not parsed: ${err instanceof Error ? err.message : 'unknown'}`,
@@ -789,24 +784,7 @@ export class JobSeekersService {
       );
     }
 
-    /**
-     * Keep the file + a summary so other flows (applications, the interview
-     * coach) can reuse them.
-     *
-     * Awaited, not fired and forgotten. Both of these write to the profile row,
-     * and letting them land after the response created a race with deletion: a
-     * user who uploaded and then removed a resume could have it resurrected a
-     * moment later by the tail of their own upload, leaving the profile
-     * pointing at a file they believed was gone. A deletion that does not stay
-     * deleted is worth the few hundred milliseconds this costs.
-     *
-     * Still best-effort — each swallows and logs its own failure, so a storage
-     * outage cannot fail a parse that otherwise succeeded.
-     */
-    if (userId) {
-      await this.saveParsedResumeSummary(userId, file.originalname, parsed);
-      await this.storeResumeFile(userId, file);
-    }
+    if (userId) await this.storeResumeFile(userId, file, parsed);
     return parsed;
   }
 
@@ -815,35 +793,39 @@ export class JobSeekersService {
    * the profile. Only the path is persisted — reads always go through a
    * short-lived signed URL, so the file is never publicly addressable.
    */
-  private async storeResumeFile(userId: string, file: Express.Multer.File): Promise<void> {
+  private async storeResumeFile(userId: string, file: Express.Multer.File, parsed: ParsedResume | null): Promise<void> {
+    const safe = (file.originalname || 'resume').replace(/[^\w.\-]+/g, '_').slice(0, 80);
+    const path = `resumes/${userId}/${randomUUID()}-${safe}`;
+    const data = {
+      resumePath: path,
+      resumeFileName: file.originalname,
+      resumeUploadedAt: new Date(),
+      parsedResume: parsed ? this.resumeSummary(file.originalname, parsed) : Prisma.DbNull,
+    };
+
+    let previousPath: string | null;
     try {
-      const safe = (file.originalname || 'resume').replace(/[^\w.\-]+/g, '_').slice(0, 80);
-      const path = `resumes/${userId}/${randomUUID()}-${safe}`;
-
-      const existing = await this.prisma.jobSeekerProfile.findUnique({
-        where: { userId },
-        select: { resumePath: true },
-      });
-
       await this.storageService.uploadPrivateFile(path, file.buffer, file.mimetype, RESUME_BUCKET);
-      await this.prisma.jobSeekerProfile.updateMany({
-        where: { userId },
-        data: {
-          resumePath: path,
-          resumeFileName: file.originalname,
-          resumeUploadedAt: new Date(),
-        },
+      previousPath = await this.prisma.$transaction(async (tx) => {
+        // The first upload can precede profile creation. Serialize replacements with
+        // onboarding, which locks the same account row before upserting the profile.
+        const [owner] = await tx.$queryRaw<Array<{ role: UserRole }>>`SELECT role FROM users WHERE id = ${userId} FOR UPDATE`;
+        if (!owner) throw new Error('Resume owner no longer exists');
+        const previous = await tx.jobSeekerProfile.findUnique({ where: { userId }, select: { resumePath: true } });
+        await tx.jobSeekerProfile.upsert({
+          where: { userId },
+          create: { userId, discoverable: owner.role === UserRole.JOB_SEEKER, skills: [], jobTypes: [], languages: [], ...data },
+          update: data,
+        });
+        return previous?.resumePath ?? null;
       });
-
-      // Replace, don't accumulate — the previous file is no longer reachable.
-      if (existing?.resumePath && existing.resumePath !== path) {
-        await this.storageService.deletePublicFile(existing.resumePath, RESUME_BUCKET);
-      }
     } catch (err) {
-      this.logger.warn(
-        `Could not store resume file: ${err instanceof Error ? err.message : err}`,
-      );
+      await this.storageService.deletePublicFile(path, RESUME_BUCKET).catch(() => undefined);
+      this.logger.warn(`Could not save resume: ${err instanceof Error ? err.message : 'unknown'}`);
+      throw new ServiceUnavailableException('Your resume could not be saved. Please try uploading it again.');
     }
+
+    if (previousPath) await this.storageService.deletePublicFile(previousPath, RESUME_BUCKET);
   }
 
   /**
@@ -890,11 +872,9 @@ export class JobSeekersService {
       where: { userId },
       select: { resumePath: true },
     });
-    if (profile?.resumePath) {
-      await this.storageService.deletePublicFile(profile.resumePath, RESUME_BUCKET);
-    }
-    await this.prisma.jobSeekerProfile.updateMany({
-      where: { userId },
+    if (!profile) return { removed: true };
+    const cleared = await this.prisma.jobSeekerProfile.updateMany({
+      where: { userId, resumePath: profile.resumePath },
       // The parsed summary goes with the file. Keeping it meant the interview
       // coach still prefilled "from your last upload" after the upload had
       // been deleted — the user had removed it, and we were still using it.
@@ -905,44 +885,25 @@ export class JobSeekersService {
         parsedResume: Prisma.DbNull,
       },
     });
+    if (cleared.count && profile.resumePath) {
+      await this.storageService.deletePublicFile(profile.resumePath, RESUME_BUCKET);
+    }
     return { removed: true };
   }
 
-  /** Stores the reusable bits of a parsed resume on the profile (not the file). */
-  private async saveParsedResumeSummary(
-    userId: string,
-    fileName: string,
-    parsed: ParsedResume,
-  ): Promise<void> {
-    try {
-      const roles = (parsed.experiences ?? [])
-        .map((e) => [e.title, e.company].filter(Boolean).join(' · '))
-        .filter(Boolean)
-        .slice(0, 5);
+  private resumeSummary(fileName: string, parsed: ParsedResume) {
+    const roles = (parsed.experiences ?? [])
+      .map((e) => [e.title, e.company].filter(Boolean).join(' · '))
+      .filter(Boolean)
+      .slice(0, 5);
 
-      const years = (parsed.experiences ?? [])
-        .flatMap((e) => (e.period ?? '').match(/(19|20)\d{2}/g) ?? [])
-        .map(Number)
-        .filter((y) => y > 1950 && y <= new Date().getFullYear());
-      const experienceYears = years.length ? Math.max(0, new Date().getFullYear() - Math.min(...years)) : 0;
+    const years = (parsed.experiences ?? [])
+      .flatMap((e) => (e.period ?? '').match(/(19|20)\d{2}/g) ?? [])
+      .map(Number)
+      .filter((y) => y > 1950 && y <= new Date().getFullYear());
+    const experienceYears = years.length ? Math.max(0, new Date().getFullYear() - Math.min(...years)) : 0;
 
-      await this.prisma.jobSeekerProfile.updateMany({
-        where: { userId },
-        data: {
-          parsedResume: {
-            fileName,
-            skills: (parsed.skills ?? []).slice(0, 40),
-            roles,
-            experienceYears,
-            parsedAt: new Date().toISOString(),
-          },
-        },
-      });
-    } catch (err) {
-      this.logger.warn(
-        `Could not store parsed resume summary: ${err instanceof Error ? err.message : err}`,
-      );
-    }
+    return { fileName, skills: (parsed.skills ?? []).slice(0, 40), roles, experienceYears, parsedAt: new Date().toISOString() };
   }
 
   private async extractResumeText(file: Express.Multer.File): Promise<string> {

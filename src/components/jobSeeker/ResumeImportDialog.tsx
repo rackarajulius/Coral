@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useProfile } from '@/contexts/ProfileContext';
 import { isoToYearMonth, looseDateToIso, parsePeriod, type ParsedResume } from '@/lib/api/jobSeekerProfile';
+import { formatLocation } from '@/lib/location/places';
 
 /**
  * What the resume said, offered rather than applied.
@@ -75,7 +76,7 @@ export function ResumeImportDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const {
-    profile, addExperience, addEducation, addCertification, addSkill, updateAbout, updateProfileInfo, updateLanguages,
+    profile, isLoading: profileLoading, addExperience, addEducation, addCertification, addSkill, updateAbout, updateProfileInfo, updateLanguages,
   } = useProfile();
 
   // Seeded once per parse: edits made here must survive re-renders, and must
@@ -157,6 +158,7 @@ export function ResumeImportDialog({
   const [takeSkills, setTakeSkills] = useState(true);
   const [takeLanguages, setTakeLanguages] = useState(true);
   const [takeHeadline, setTakeHeadline] = useState(true);
+  const [takeLocation, setTakeLocation] = useState(true);
   const [takeSummary, setTakeSummary] = useState(true);
   const [seeded, setSeeded] = useState<ParsedResume | null>(null);
   const [saving, setSaving] = useState(false);
@@ -172,12 +174,14 @@ export function ResumeImportDialog({
     setTakeSkills(true);
     setTakeLanguages(true);
     setTakeHeadline(true);
+    setTakeLocation(true);
     setTakeSummary(true);
   }
 
   // Offered only into an empty field: replacing copy someone wrote themselves
   // with a machine's summary of it is not an import, it is a loss.
   const headlineOffer = !profile.headline?.trim() ? parsed?.headline?.trim() : '';
+  const locationOffer = !profileLoading && !profile.location.trim() && parsed?.currentLocation;
   const summaryOffer = !profile.about?.trim() ? parsed?.summary?.trim() : '';
 
   const chosenExperiences = experiences.filter((x) => x.include);
@@ -190,6 +194,7 @@ export function ResumeImportDialog({
     !(takeSkills && skills.length) &&
     !(takeLanguages && languages.length) &&
     !(takeHeadline && headlineOffer) &&
+    !(takeLocation && locationOffer) &&
     !(takeSummary && summaryOffer);
 
   /** A period the backend can actually store — otherwise the row won't save. */
@@ -253,6 +258,7 @@ export function ResumeImportDialog({
         updateLanguages([...profile.languages, ...languages.map((l) => l.trim())]);
       }
       if (takeHeadline && headlineOffer) updateProfileInfo({ headline: headlineOffer });
+      if (takeLocation && locationOffer) updateProfileInfo({ location: locationOffer });
       if (takeSummary && summaryOffer) updateAbout(summaryOffer);
 
       toast.success('Added to your profile', {
@@ -273,6 +279,7 @@ export function ResumeImportDialog({
     skills.length === 0 &&
     languages.length === 0 &&
     !headlineOffer &&
+    !locationOffer &&
     !summaryOffer;
 
   return (
@@ -536,7 +543,7 @@ export function ResumeImportDialog({
           </section>
         )}
 
-        {(headlineOffer || summaryOffer) && (
+        {(headlineOffer || locationOffer || summaryOffer) && (
           <section className="space-y-3">
             <h3 className="text-sm font-semibold">Your profile is empty here</h3>
             {headlineOffer && (
@@ -550,6 +557,20 @@ export function ResumeImportDialog({
                 <span className="min-w-0">
                   <span className="block text-xs text-muted-foreground">Headline</span>
                   <span className="text-sm">{headlineOffer}</span>
+                </span>
+              </label>
+            )}
+            {locationOffer && (
+              <label className="flex items-start gap-3 rounded-xl border border-border p-3">
+                <Checkbox
+                  checked={takeLocation}
+                  onCheckedChange={(v) => setTakeLocation(v === true)}
+                  aria-label="Use this current location"
+                  className="mt-1"
+                />
+                <span className="min-w-0">
+                  <span className="block text-xs text-muted-foreground">Current location</span>
+                  <span className="text-sm">{formatLocation(locationOffer)}</span>
                 </span>
               </label>
             )}
