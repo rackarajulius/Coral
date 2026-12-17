@@ -253,6 +253,7 @@ export class EmployersService {
    */
   async getCompanyById(companyId: string) {
     const pageId = (await resolvePageRef(this.prisma, companyId)) ?? companyId;
+    const linkedPage = { id: true, slug: true, companyName: true, companyLogo: true } as const;
     const record = await this.prisma.employerProfile.findUnique({
       where: { id: pageId },
       include: {
@@ -267,7 +268,19 @@ export class EmployersService {
         // Only the domain: it is the company's only once proven.
         company: { select: { domain: true } },
         // Whether its company has taken the page down.
-        pageOf: { select: { deactivatedAt: true } },
+        pageOf: { select: {
+          deactivatedAt: true,
+          pageManagement: { select: {
+            parent: { select: {
+              deactivatedAt: true, page: { select: { ...linkedPage, visibility: true } },
+            } },
+          } },
+          showcases: {
+            where: { company: { deactivatedAt: null, page: { visibility: 'public' } } },
+            select: { company: { select: { page: { select: linkedPage } } } },
+            orderBy: { createdAt: 'asc' },
+          },
+        } },
       },
     });
     // A deactivated page is gone to visitors, as on LinkedIn, until an owner
@@ -275,7 +288,8 @@ export class EmployersService {
     if (!record || record.visibility === 'private' || record.pageOf?.deactivatedAt) {
       throw new NotFoundException('Company profile not found');
     }
-    const { company: organisation, pageOf: _pageOf, ...company } = record;
+    const { company: organisation, pageOf, ...company } = record;
+    const parent = pageOf?.pageManagement?.parent;
 
     const [openJobsByPage, followerCount] = await Promise.all([
       this.openJobsByPage([company]),
@@ -284,6 +298,9 @@ export class EmployersService {
 
     return {
       ...company,
+      pageKind: parent ? 'SHOWCASE' : company.companyType === 'EDUCATIONAL' ? 'EDUCATIONAL' : 'COMPANY',
+      parentPage: parent?.page?.visibility === 'public' && !parent.deactivatedAt ? parent.page : null,
+      showcases: pageOf?.showcases?.flatMap(({ company }) => company.page ? [company.page] : []) ?? [],
       openJobs: openJobsByPage.get(company.id) ?? 0,
       followerCount,
       /** The domain the company has proven it owns, shown as such; null when unclaimed. */
@@ -449,6 +466,8 @@ export class EmployersService {
           headquarters: true,
           companySize: true,
           companyType: true,
+          showJobs: true,
+          pageOf: { select: { pageManagement: { select: { parentCompanyId: true } } } },
           industry: true,
           industries: true,
           locations: true,
@@ -464,8 +483,10 @@ export class EmployersService {
     const openJobsByPage = await this.openJobsByPage(data);
 
     return {
-      data: data.map(({ companyId: _companyId, ...company }) => ({
+      data: data.map(({ companyId: _companyId, pageOf, ...company }) => ({
         ...company,
+        pageKind: pageOf?.pageManagement?.parentCompanyId ? 'SHOWCASE' :
+          company.companyType === 'EDUCATIONAL' ? 'EDUCATIONAL' : 'COMPANY',
         openJobs: openJobsByPage.get(company.id) ?? 0,
       })),
       meta: {
@@ -481,7 +502,7 @@ export class EmployersService {
    * Open jobs per page, counting every member's postings — a company's jobs
    * are its people's, not only the jobs of whoever created its page.
    */
-  private async openJobsByPage(pages: Array<{ id: string; userId: string; companyId: string | null }>) {
+  private async openJobsByPage(pages: Array<{ id: string; userId: string | null; companyId: string | null }>) {
     const posters = await postersByPage(this.prisma, pages);
     const counts = await this.getOpenJobCounts([...new Set([...posters.values()].flat())]);
     return new Map(

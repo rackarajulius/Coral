@@ -50,12 +50,14 @@ const CompanyCard = ({ company }: CompanyCardProps) => {
         <span className="flex items-center gap-1">
           <MapPin className="h-3.5 w-3.5" /> {company.location}
         </span>
-        <span className="flex items-center gap-1">
+        {company.employeeCount !== "—" && <span className="flex items-center gap-1">
           <Users className="h-3.5 w-3.5" /> {company.employeeCount}
-        </span>
+        </span>}
       </div>
 
       <div className="flex items-center justify-between pt-3 border-t border-border">
+        {company.showJobs === false || company.type === "Educational institution" ?
+          <span className="text-sm font-medium">{company.type === "Showcase page" || company.type === "Educational institution" ? company.type : "Company"}</span> :
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1 text-sm font-medium text-foreground">
             <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
@@ -65,7 +67,7 @@ const CompanyCard = ({ company }: CompanyCardProps) => {
             <Briefcase className="h-3 w-3 mr-1" />
             {company.openJobs} jobs
           </Badge>
-        </div>
+        </div>}
         <Button asChild variant="default" size="sm" className="text-xs font-medium h-8 bg-orange-500 hover:bg-orange-600 text-white">
           <Link to={companyPageHref(company)}>View</Link>
         </Button>

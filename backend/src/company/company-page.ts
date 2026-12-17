@@ -174,9 +174,9 @@ export async function resolvePageRef(
  */
 export async function pagePosterIds(
   db: Pick<PrismaService, 'company' | 'companyMember'>,
-  page: { id: string; userId: string },
+  page: { id: string; userId: string | null },
 ): Promise<string[]> {
-  return (await postersByPage(db, [page])).get(page.id) ?? [page.userId];
+  return (await postersByPage(db, [page])).get(page.id) ?? [];
 }
 
 /**
@@ -186,7 +186,7 @@ export async function pagePosterIds(
  */
 export async function postersByPage(
   db: Pick<PrismaService, 'company' | 'companyMember'>,
-  pages: Array<{ id: string; userId: string }>,
+  pages: Array<{ id: string; userId: string | null }>,
 ): Promise<Map<string, string[]>> {
   const pageIds = pages.map((p) => p.id);
   const companies = pageIds.length
@@ -201,7 +201,7 @@ export async function postersByPage(
     : [];
   const byPage = new Map<string, string[]>();
   for (const page of pages) {
-    const ids = new Set([page.userId]);
+    const ids = new Set<string>(page.userId ? [page.userId] : []);
     const companyId = companyByPage.get(page.id);
     if (companyId) {
       for (const m of members) if (m.companyId === companyId) ids.add(m.userId);

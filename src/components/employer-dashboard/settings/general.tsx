@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useAuth } from "@/contexts/AuthContext";
+import { INDUSTRIES } from "@/lib/api/employerOnboarding";
+import { companyWebsite, logoProblem } from "@/lib/companyCreation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -19,8 +23,11 @@ import { SectionCard, Field } from "./shared";
 import { companySizeOptions } from "@/lib/companyFacts";
 import { PageStatusCard } from "./PageStatusCard";
 
-const INDUSTRIES = ["Technology", "Finance", "Healthcare", "Retail", "Education", "Manufacturing"];
-// LinkedIn's size bands: the one list every company form uses.
+const responsibilities = [
+  ["isRecruiter", "Recruiter"],
+  ["isHiringManager", "Hiring manager"],
+  ["isAdmin", "Company admin"],
+] as const;
 
 /** Finds a social link by platform, tolerating however it was labelled. */
 function findSocial(links: CompanySocialLink[], platform: string): CompanySocialLink | undefined {
@@ -28,6 +35,9 @@ function findSocial(links: CompanySocialLink[], platform: string): CompanySocial
 }
 
 type FormState = {
+  isRecruiter: boolean;
+  isHiringManager: boolean;
+  isAdmin: boolean;
   companyName: string;
   industry: string;
   companySize: string;
@@ -41,6 +51,9 @@ type FormState = {
 };
 
 const toForm = (c: EmployerCompany): FormState => ({
+  isRecruiter: c.isRecruiter ?? false,
+  isHiringManager: c.isHiringManager ?? false,
+  isAdmin: c.isAdmin ?? false,
   companyName: c.companyName ?? "",
   industry: c.industry ?? "",
   companySize: c.companySize ?? "",
@@ -55,7 +68,10 @@ const toForm = (c: EmployerCompany): FormState => ({
 
 export default function General() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { company, loaded, fetchCompany, setCompany } = useEmployerCompanyStore();
+  // The shared page only contains the creator's own responsibilities.
+  const ownProfile = !!company && company.userId === user?.id;
   const [form, setForm] = useState<FormState | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -74,6 +90,8 @@ export default function General() {
   const save = useMutation({
     mutationFn: async () => {
       if (!form) throw new Error("Nothing to save");
+      const website = companyWebsite(form.companyWebsite);
+      if (website === null) throw new Error("Enter a website like acme.com.");
 
       // Social links live in one flexible list, so rebuild it rather than
       // overwrite — anything the company profile editor added stays put.
@@ -103,7 +121,10 @@ export default function General() {
         industry: form.industry || undefined,
         companySize: form.companySize || undefined,
         headquarters: form.headquarters.trim() || undefined,
-        companyWebsite: form.companyWebsite.trim() || undefined,
+        companyWebsite: website || undefined,
+        ...(ownProfile && form.isRecruiter !== company.isRecruiter && { isRecruiter: form.isRecruiter }),
+        ...(ownProfile && form.isHiringManager !== company.isHiringManager && { isHiringManager: form.isHiringManager }),
+        ...(ownProfile && form.isAdmin !== company.isAdmin && { isAdmin: form.isAdmin }),
         supportEmail: form.supportEmail.trim() || undefined,
         supportPhone: form.supportPhone.trim() || undefined,
         companyDescription: form.companyDescription.trim() || undefined,
@@ -168,16 +189,20 @@ export default function General() {
           </div>
           <div className="flex-1">
             <Label className="text-sm">Company logo</Label>
-            <p className="text-xs text-muted-foreground mt-1 mb-3">PNG or SVG, max 2MB. Recommended 256×256.</p>
+            <p className="text-xs text-muted-foreground mt-1 mb-3">Square PNG, JPG or WebP under 5 MB.</p>
             <input
               ref={fileInput}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
               aria-label="Company logo"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) uploadLogo.mutate(f);
+                if (f) {
+                  const problem = logoProblem(f);
+                  if (problem) toast.error(problem);
+                  else uploadLogo.mutate(f);
+                }
                 e.target.value = "";
               }}
             />
@@ -247,6 +272,23 @@ export default function General() {
           </Field>
         </div>
       </SectionCard>
+
+      {ownProfile && (
+        <SectionCard
+          title="Your responsibilities"
+          description="Select any roles you perform. Team permissions are managed separately."
+          action={saveAction}
+        >
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            {responsibilities.map(([key, label]) => (
+              <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox checked={form[key]} onCheckedChange={(checked) => set(key, checked === true)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </SectionCard>
+      )}
 
       <SectionCard
         title="Contact information"

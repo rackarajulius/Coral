@@ -13,11 +13,16 @@ import { personName } from "@/lib/personName";
 import { getCompanyVoice } from "@/lib/api/community";
 import { useJobsStore } from "@/stores/jobsStore";
 import { useEmployerCompanyStore } from "@/stores/employerCompanyStore";
+import { savedGoal } from "@/lib/pageGoals";
 
 const Dashboard = () => {
   const { user } = useAuth();
   const { jobs, fetchJobs } = useJobsStore();
-  const { identity, loaded, fetchCompany } = useEmployerCompanyStore();
+  const { identity, company, loaded, fetchCompany } = useEmployerCompanyStore();
+  const seat = user?.company;
+  const goal = seat && (seat.role === "OWNER" || seat.role === "ADMIN") && company?.companyId === seat.id
+    ? savedGoal(user?.id, seat.id, company.companyType === "EDUCATIONAL" ? "EDUCATIONAL" : "COMPANY", true)
+    : undefined;
   // Whether this person can post in the company's name: the composer's own
   // query and key, so the community opens with it already known.
   const companyVoice = useQuery({
@@ -61,6 +66,8 @@ const Dashboard = () => {
     <div className="bg-background">
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 sm:p-6 lg:p-8">
           <HeroBanner
+            goal={goal}
+            companyId={seat?.id}
             companyName={companyName}
             knowsCompany={knowsCompany}
             userName={userName}

@@ -166,6 +166,7 @@ model User {
   savedBy            SavedProfessional[] @relation("SavedBy")
   companyReviews     CompanyReview[]
   companyMemberships CompanyMember[]    @relation("UserCompanyMemberships")
+  managedCompanyPages CompanyPageManagement[]
   companyAuditLogs   CompanyAuditLog[]  @relation("CompanyAuditActor")
   serviceListings   ServiceListing[]
   projectBriefs     ProjectBrief[]
@@ -1048,15 +1049,12 @@ enum CompanyInvitationStatus {
   REVOKED
 }
 
-/// The hiring organisation: who belongs to it and what they may do.
-///
-/// Distinct from EmployerProfile, which stays 1:1 with a user and remains the
-/// public-facing company page. The company's public branding is the profile of
-/// its OWNER — deriving it that way means transferring ownership moves the page
-/// with it, and avoids migrating reviews, followers and analytics off
-/// EmployerProfile before there is any reason to.
+/// An organization with a public page. Hiring seats and page-only management
+/// have separate grants, so owning another page cannot share applicant records.
 model Company {
   id        String   @id @default(uuid())
+  pageManagement CompanyPageManagement? @relation("ManagedCompany")
+  showcases CompanyPageManagement[] @relation("ShowcaseParent")
   name      String
   /// The company's own domain — set only once an owner or admin has proven
   /// control of it (CompanyDomainService), and never from a typed website.
@@ -1311,10 +1309,27 @@ model ScheduledTask {
   @@map("scheduled_tasks")
 }
 
-// Employer Profile (for recruiters/hiring managers)
+/// A standalone page belongs to an account. Showcase permissions follow the
+/// parent's current administrators, independently of hiring seats.
+model CompanyPageManagement {
+  companyId       String   @id @map("company_id")
+  ownerId         String?  @map("owner_id")
+  parentCompanyId String?  @map("parent_company_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  company         Company  @relation("ManagedCompany", fields: [companyId], references: [id], onDelete: Cascade)
+  owner           User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  parent          Company? @relation("ShowcaseParent", fields: [parentCompanyId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId])
+  @@index([parentCompanyId])
+  @@map("company_page_management")
+}
+
 model EmployerProfile {
   id              String    @id @default(uuid())
-  userId          String    @unique @map("user_id")
+  /// Page-only profiles have no hiring identity. A person's original
+  /// employer profile and all jobs under it stay with their hiring team.
+  userId          String?   @unique @map("user_id")
   
   // Company Info
   // Now a real foreign key. It used to hold a loose domain string, which meant
@@ -1399,7 +1414,7 @@ model EmployerProfile {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   
   // Relations
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   followers       CompanyFollow[] @relation("EmployerFollowers")
 
   @@index([userId])

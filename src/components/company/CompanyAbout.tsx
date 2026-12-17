@@ -14,7 +14,7 @@ const CompanyAbout = ({ company }: CompanyAboutProps) => {
   const overviewRef = useRef<HTMLParagraphElement>(null);
 
   const name = company ? company.companyName : mockCompany.name;
-  const overview = company ? company.overview : mockCompany.overview;
+  const overview = company ? company.overview || company.companyDescription : mockCompany.overview;
   const mission = company ? company.mission : mockCompany.mission;
   const vision = company ? company.vision : mockCompany.vision;
   // Real profiles carry their own core values; the mock preview uses sample ones.

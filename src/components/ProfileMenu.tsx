@@ -31,12 +31,8 @@ import { useAuth } from "@/contexts/AuthContext"
 import { accountSide, actsForCompany, companyLabel } from "@/lib/accountSide"
 
 /**
- * One account does everything, as on LinkedIn, so the menu has two parts:
- * your own pages, which everyone has, and the company you act for — one
- * "Manage <company>" entry into its side of Coral, as LinkedIn's menu has
- * one per page — or a way to create a company page if you don't act for one
- * yet. Freelancer accounts keep their own menu for now, and an admin also
- * gets the admin dashboard.
+ * Personal tools, a direct link to the hiring workspace and the account's
+ * page manager. Freelancers keep their provider menu.
  */
 const SEEKER_ITEMS = [
   { to: "/jobseeker/profile", label: "Profile", icon: CircleUserRound },
@@ -90,7 +86,7 @@ const ProfileMenu = () => {
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-60 overflow-y-auto">
         <DropdownMenuLabel className="font-normal">
           <p className="text-sm font-medium">{user.displayName || 'User'}</p>
           <p className="text-xs text-muted-foreground">{user.email}</p>
@@ -109,21 +105,26 @@ const ProfileMenu = () => {
         {showCompany && (
           <>
             <DropdownMenuSeparator />
-            {forCompany ? (
+            {forCompany && (
               <DropdownMenuItem asChild>
                 <Link to="/employers/dashboard" className="flex min-w-0 items-center">
                   <Building2 className="mr-2 h-4 w-4 shrink-0" size={14} />
                   <span className="truncate">Manage {companyLabel(user)}</span>
                 </Link>
               </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem asChild>
-                <Link to="/employers/onboarding" className="flex items-center">
-                  <Building2 className="mr-2 h-4 w-4" size={14} />
-                  Create a company page
-                </Link>
-              </DropdownMenuItem>
             )}
+            <DropdownMenuItem asChild>
+              <Link to="/companies/manage" className="flex items-center">
+                <LayoutDashboard className="mr-2 h-4 w-4" />
+                Manage pages
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link to="/companies/create" className="flex items-center">
+                <Building2 className="mr-2 h-4 w-4" />
+                Create a company page
+              </Link>
+            </DropdownMenuItem>
           </>
         )}
         <DropdownMenuSeparator />

@@ -1,22 +1,9 @@
-import { Building2, Globe, Landmark, MapPin, Users } from "lucide-react";
+import { Building2, Eye, Globe, Landmark, MapPin, Plus, Users } from "lucide-react";
+import cover from "@/assets/cover-preview.jpg";
 import { companySizeLabel, companyTypeLabel } from "@/lib/companyFacts";
+import { pageGoals, type PageGoal } from "@/lib/pageGoals";
 
-/**
- * The company page as it will look, updating while the creation form is
- * filled in — LinkedIn shows one beside its form. The same pieces as the top
- * of the editor's PublicProfilePreview, cut down to fit beside a form.
- */
-export function CompanyPagePreview({
-  name,
-  slug,
-  industry,
-  size,
-  type,
-  headquarters,
-  website,
-  logoUrl,
-  tagline,
-}: {
+interface PreviewProps {
   name: string;
   slug?: string;
   industry?: string;
@@ -26,63 +13,74 @@ export function CompanyPagePreview({
   website?: string;
   logoUrl?: string | null;
   tagline?: string | null;
-}) {
-  const facts = [
-    { icon: Landmark, label: companyTypeLabel(type) },
-    { icon: Users, label: companySizeLabel(size) },
-    { icon: MapPin, label: headquarters?.trim() || null },
-    { icon: Globe, label: website?.trim().replace(/^https?:\/\//, "").replace(/\/$/, "") || null },
-  ].filter((f): f is { icon: typeof Landmark; label: string } => !!f.label);
+  parentName?: string | null;
+  description?: string;
+  goal?: PageGoal;
+}
 
+export default function CompanyPagePreview({
+  name, slug, industry, size, type, headquarters, website, logoUrl, tagline, parentName, goal, description,
+}: PreviewProps) {
+  const focus = goal && pageGoals[goal];
+  const facts = [
+    { icon: Building2, label: industry },
+    { icon: Users, label: companySizeLabel(size) },
+    { icon: Landmark, label: companyTypeLabel(type) },
+    { icon: MapPin, label: headquarters?.trim() },
+    { icon: Globe, label: website?.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "") },
+  ];
   return (
-    <section aria-label="Page preview" className="overflow-hidden rounded-xl border border-border bg-card">
-      <p className="border-b border-border px-4 py-2.5 text-xs font-semibold text-foreground">
-        Page preview
-      </p>
-      <div className="aspect-[4/1] w-full bg-muted">
-        <div className="h-full w-full gradient-hero" />
-      </div>
-      <div className="px-4 pb-5">
-        <div className="-mt-8 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border-4 border-card bg-card shadow-elevated">
-          {logoUrl ? (
-            <img src={logoUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <Building2 className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+    <section aria-label="Page preview" className="min-w-0">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+        <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        {focus ? "Preview for " + focus.audience : "Page preview"}
+      </h2>
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
+        <img src={cover} alt="" className="h-28 w-full object-cover sm:h-32" />
+        <div className="px-5 pb-5">
+          <div className="flex items-end justify-between">
+            <div className="relative -mt-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border bg-card shadow-sm">
+              {logoUrl ? (
+                <img src={logoUrl} alt="" className="h-full w-full object-contain p-1.5" />
+              ) : name.trim() ? (
+                <span className="gradient-text text-2xl font-bold">{name.trim().slice(0, 2).toUpperCase()}</span>
+              ) : (
+                <Building2 className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+              )}
+            </div>
+            <span aria-hidden="true" className="mt-3 inline-flex items-center gap-1 rounded-full bg-coral px-4 py-1.5 text-sm font-medium text-white">
+              <Plus className="h-4 w-4" /> Follow
+            </span>
+          </div>
+          <p className="mt-4 break-words text-xl font-bold tracking-tight">
+            {name.trim() || (goal === "education" ? "Your institution" : goal === "showcase" ? "Your product or division" : "Your company")}
+          </p>
+          <p className="mt-1 break-words text-sm leading-5 text-muted-foreground">
+            {tagline?.trim() || focus?.tagline || "Your tagline"}
+          </p>
+          {parentName && <p className="mt-2 truncate text-sm text-link">A showcase of {parentName}</p>}
+          {facts.some((f) => f.label) && (
+            <ul className="mt-4 space-y-2 border-t pt-4 text-sm text-muted-foreground">
+              {facts.map(({ icon: Icon, label }, i) => label && (
+                <li key={i} className="flex min-w-0 items-center gap-2">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">
+                    {Icon === Globe && focus && <span className="block text-xs font-medium">{focus.website}</span>}
+                    {label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {description?.trim() && (
+            <div className="mt-4 border-t pt-3 text-sm">
+              <p className="font-semibold">About</p>
+              <p className="mt-1 line-clamp-4 whitespace-pre-line break-words leading-5 text-muted-foreground">{description.trim()}</p>
+            </div>
           )}
         </div>
-
-        <p className="mt-3 break-words font-display text-lg font-bold tracking-tight">
-          {name.trim() || "Your company name"}
-        </p>
-        {tagline?.trim() && <p className="mt-0.5 text-sm text-muted-foreground">{tagline}</p>}
-
-        {industry && (
-          <span className="mt-2 inline-block rounded-full bg-secondary px-2 py-1 text-[11px] font-medium text-secondary-foreground">
-            {industry}
-          </span>
-        )}
-
-        {facts.length > 0 && (
-          <ul className="mt-3 space-y-1.5 text-xs text-muted-foreground">
-            {facts.map(({ icon: Icon, label }) => (
-              <li key={label} className="flex min-w-0 items-center gap-1.5">
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* What visitors will press — shown, not working, in a preview. */}
-        <span
-          aria-hidden="true"
-          className="mt-4 inline-flex h-8 items-center rounded-full bg-orange-500 px-4 text-xs font-medium text-white"
-        >
-          Follow
-        </span>
-
         {slug && (
-          <p className="mt-3 truncate text-[11px] text-muted-foreground">
+          <p className="break-all border-t bg-muted/40 px-5 py-3 text-xs text-muted-foreground">
             {window.location.host}/company/{slug}
           </p>
         )}
@@ -90,5 +88,3 @@ export function CompanyPagePreview({
     </section>
   );
 }
-
-export default CompanyPagePreview;

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { COMMUNITY_TAB } from "@/lib/communityTab";
 import heroBg from "@/assets/dashboard-hero.jpg";
+import { pageGoals, type PageGoal } from "@/lib/pageGoals";
 
 const getGreeting = () => {
   const h = new Date().getHours();
@@ -12,6 +13,8 @@ const getGreeting = () => {
 };
 
 interface HeroBannerProps {
+  goal?: PageGoal;
+  companyId?: string;
   /** Null until the company has been named — never a stand-in name. */
   companyName: string | null;
   /**
@@ -34,6 +37,8 @@ interface HeroBannerProps {
 }
 
 const HeroBanner = ({
+  goal,
+  companyId,
   companyName,
   knowsCompany = true,
   userName,
@@ -79,13 +84,15 @@ const HeroBanner = ({
         <p className="mt-2 text-sm md:text-base text-white/80 max-w-2xl">{tagline}</p>
       )}
       <p className="mt-3 text-base md:text-lg text-white/70 max-w-2xl">
-        Track performance, take quick actions, and upgrade when you want faster reach.
+        {goal ? pageGoals[goal].dashboard : "Track performance, take quick actions, and upgrade when you want faster reach."}
       </p>
       <p className="mt-2 text-sm text-white/40">{summary}</p>
 
       <div className="mt-7 flex flex-wrap items-center gap-2.5">
         <Button size="sm" className="rounded-full bg-white text-gray-900 hover:bg-white/90 shadow-lg" asChild>
-          <Link to="/employers/jobs">Manage jobs <ArrowRight className="h-4 w-4" /></Link>
+          {goal && goal !== "hire" && companyId ?
+            <Link to={"/companies/manage/" + companyId}>Manage page <ArrowRight className="h-4 w-4" /></Link> :
+            <Link to="/employers/jobs">Manage jobs <ArrowRight className="h-4 w-4" /></Link>}
         </Button>
         <Button size="sm" className="rounded-full bg-white/10 text-white border border-white/20 backdrop-blur-md hover:bg-white/20" asChild>
           <Link to="/employers/candidates">Review applicants</Link>

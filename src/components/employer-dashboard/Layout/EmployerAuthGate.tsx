@@ -29,6 +29,8 @@ export function EmployerAuthGate({ children }: EmployerAuthGateProps) {
   const { user, isAuthenticated, isLoading, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isCompanyCreation = location.pathname === "/companies/create" || location.pathname.startsWith("/companies/manage");
+  const isOnboarding = location.pathname.startsWith("/employers/onboarding");
   const [promoteState, setPromoteState] = useState<"idle" | "pending" | "error">("idle");
   const [retryToken, setRetryToken] = useState(0);
   // Signing in sets `isLoading` too. Swapping the sign-in window for the
@@ -77,7 +79,7 @@ export function EmployerAuthGate({ children }: EmployerAuthGateProps) {
         <AuthModal
           open
           initialView="signup"
-          onClose={() => navigate("/employers")}
+          onClose={() => navigate(isCompanyCreation ? "/companies" : "/employers")}
           // Stay on this page after auth succeeds — the gate re-renders once
           // AuthContext picks up the new session.
           onAuthenticated={() => {}}
@@ -89,6 +91,12 @@ export function EmployerAuthGate({ children }: EmployerAuthGateProps) {
   // Role and status are placeholders until the backend answers.
   if (user.provisional) {
     return <AccountCheckPending />;
+  }
+
+  // Old setup links still work, but creating a first company takes place on
+  // its own page rather than mounting the dashboard and its sidebar.
+  if (isOnboarding && !user.company && (user.role === "EMPLOYER" || user.role === "JOB_SEEKER")) {
+    return <Navigate to={`/companies/create${location.search}`} replace />;
   }
 
   if (user.role !== "EMPLOYER" && user.role !== "ADMIN") {
@@ -119,12 +127,11 @@ export function EmployerAuthGate({ children }: EmployerAuthGateProps) {
     if (user.company) return <>{children}</>;
 
     // No seat yet. Company setup is where they create a company page, or ask
-    // to join the one their work email belongs to — and it is the one
-    // dashboard route they may open before they have a company.
+    // to join the one their work email belongs to.
     if (user.role === "JOB_SEEKER") {
-      return location.pathname.startsWith("/employers/onboarding")
+      return isCompanyCreation
         ? <>{children}</>
-        : <Navigate to="/employers/onboarding" replace />;
+        : <Navigate to="/companies/create" replace />;
     }
 
     return (
@@ -160,13 +167,13 @@ export function EmployerAuthGate({ children }: EmployerAuthGateProps) {
 
   // Employers who haven't finished setup go to onboarding first. The check
   // sits here rather than on each route so a new dashboard page can't
-  // accidentally skip it — and it excludes the onboarding route itself, which
-  // would otherwise redirect to itself forever.
+  // accidentally skip it. Both setup pages are excluded so the standalone
+  // creation page can finish onboarding without a redirect loop.
   if (
     user.status === "PENDING_ONBOARDING" &&
-    !location.pathname.startsWith("/employers/onboarding")
+    !isOnboarding && !isCompanyCreation
   ) {
-    return <Navigate to="/employers/onboarding" replace />;
+    return <Navigate to={user.company ? "/employers/onboarding" : "/companies/create"} replace />;
   }
 
   return <>{children}</>;

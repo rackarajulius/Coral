@@ -1,4 +1,6 @@
-import { Search, SlidersHorizontal, MapPin } from "lucide-react";
+import { Search, SlidersHorizontal, MapPin, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface DirectoryHeaderProps {
   searchQuery: string;
@@ -17,6 +19,8 @@ const DirectoryHeader = ({
   onOpenFilters,
   activeFilterCount = 0,
 }: DirectoryHeaderProps) => {
+  const { user, isLoading } = useAuth();
+  const canCreate = !isLoading && !user?.provisional && user?.role !== "FREELANCER";
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -27,11 +31,18 @@ const DirectoryHeader = ({
       <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-2 text-center">
         Discover <span className="gradient-text">Companies</span>
       </h1>
-      <p className="text-muted-foreground text-lg mb-6 text-center">
+      <p className="text-muted-foreground text-lg text-center">
         Explore companies, learn about their culture, and find where you want to work.
       </p>
+      {canCreate && (
+        <div className="mt-2 text-center">
+          <Link to="/companies/create" className="inline-flex items-center gap-1 text-sm font-medium text-link hover:underline">
+            <Plus className="h-4 w-4" aria-hidden="true" /> Create a company page
+          </Link>
+        </div>
+      )}
 
-      <div className="w-full max-w-4xl mx-auto">
+      <div className="mx-auto mt-6 w-full max-w-4xl">
         <form
           onSubmit={handleSubmit}
           className="flex items-center h-14 rounded-full bg-card border border-gray-400 dark:border-gray-600"

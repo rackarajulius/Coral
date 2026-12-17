@@ -193,10 +193,14 @@ const PostJob = () => {
         form.setValue("skills", skills, { shouldDirty: false });
       }
 
-      toast.success("Hiring Assistant JD imported", {
-        description: `"${prefill.title || "Role"}" pre-filled — review each step before posting.`,
-        duration: 5000,
-      });
+      if (location.state?.source === "page-setup") {
+        toast.success("Job title added from page setup. Review the details before posting.");
+      } else {
+        toast.success("Hiring Assistant JD imported", {
+          description: `"${prefill.title || "Role"}" pre-filled — review each step before posting.`,
+          duration: 5000,
+        });
+      }
       return;
     }
 

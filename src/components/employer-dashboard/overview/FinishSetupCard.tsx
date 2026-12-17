@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getOnboardingState, getVerification } from "@/lib/api/employerOnboarding";
+import { useAuth } from "@/contexts/AuthContext";
+import { savedGoal } from "@/lib/pageGoals";
+import PageGoalActions from "../PageGoalActions";
 
 /**
  * The way back into setup once onboarding is behind you.
@@ -17,8 +20,9 @@ import { getOnboardingState, getVerification } from "@/lib/api/employerOnboardin
  * it. Hides itself the moment nothing is left.
  */
 export function FinishSetupCard() {
+  const { user } = useAuth();
   const { data: state } = useQuery({
-    queryKey: ["employer-onboarding"],
+    queryKey: ["employer-onboarding", user?.id],
     queryFn: getOnboardingState,
     retry: false,
   });
@@ -76,13 +80,23 @@ export function FinishSetupCard() {
     },
   ];
 
+  const profile = state.profile;
+  const goal = state.hasCompany && profile?.companyId === user?.company?.id
+    ? savedGoal(user?.id, user?.company?.id, profile?.companyType === "EDUCATIONAL" ? "EDUCATIONAL" : "COMPANY", true)
+    : undefined;
+  const guidance = goal && (
+    <PageGoalActions goal={goal} verified={verification?.canReachCandidates}
+      website={typeof profile?.companyWebsite === "string" ? profile.companyWebsite : undefined}
+    />
+  );
   const outstanding = items.filter((i) => !i.done);
-  if (outstanding.length === 0) return null;
+  if (outstanding.length === 0) return guidance || null;
 
   const done = items.length - outstanding.length;
   const blocked = !items.find((i) => i.id === "verify")?.done;
 
-  return (
+  return (<>
+    {guidance}
     <section
       aria-label="Finish setting up"
       className={cn(
@@ -131,7 +145,7 @@ export function FinishSetupCard() {
         ))}
       </ul>
     </section>
-  );
+  </>);
 }
 
 export default FinishSetupCard;

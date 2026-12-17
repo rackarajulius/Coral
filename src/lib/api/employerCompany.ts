@@ -50,11 +50,21 @@ export interface CompanyWhyCard {
   description?: string;
 }
 
+export interface LinkedCompanyPage {
+  id: string;
+  slug: string | null;
+  companyName: string;
+  companyLogo: string | null;
+}
+
 export interface EmployerCompany {
   id: string;
   /** The page's own address, /company/<slug>; null until it has one. */
   slug?: string | null;
-  userId: string;
+  userId: string | null;
+  pageKind?: "COMPANY" | "SHOWCASE" | "EDUCATIONAL";
+  parentPage?: LinkedCompanyPage | null;
+  showcases?: LinkedCompanyPage[];
   companyId: string | null;
   companyName: string;
   companyLogo: string | null;

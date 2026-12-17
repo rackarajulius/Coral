@@ -70,6 +70,8 @@ import CommunityModerationPage from "./pages/community/moderation";
 import TidePage from "./pages/community/TidePage";
 import CommunityShell from "./components/community/shell/CommunityShell";
 import Companies from "./pages/Companies";
+import CreateCompany from "./pages/CreateCompany";
+import ManageCompanies from "./pages/ManageCompanies";
 import CompanyProfile from "./pages/CompanyProfile";
 import EmployerCompanyProfile from "./pages/employer/dashboard/CompanyProfile";
 import EmployerAnalytics from "./pages/employer/dashboard/Analytics";
@@ -240,6 +242,9 @@ const App = () => (
              <Route path="/marketplace/inbox" element={<MarketplaceInbox />} />
            </Route>
            <Route path="/companies" element={<Companies/>} />
+           <Route path="/companies/create" element={<CreateCompany />} />
+           <Route path="/companies/manage/:companyId?" element={<ManageCompanies />} />
+           <Route path="/companies/manage/:companyId/edit" element={<ManageCompanies editing />} />
             <Route path="/company" element={<CompanyProfile/>} />
             {/* A page's own address, as on LinkedIn: /company/airtel-uganda.
                 /company-profile/:id keeps working and moves here. */}

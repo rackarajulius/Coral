@@ -140,7 +140,7 @@ async function lookup(db: MentionReader, refs: MentionRef[]): Promise<Map<string
       id: page.id,
       name: page.company?.name?.trim() || page.companyName,
       companyId: page.companyId,
-      ownerId: page.userId,
+      ownerId: page.userId ?? undefined,
     });
   }
   return found;

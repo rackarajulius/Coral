@@ -46,6 +46,7 @@ function mapToCompany(c: EmployerCompany): Company {
   // "501-1,000" as 5,011,000, so a 501-person company showed as Enterprise.
   const sizeFloor = companySizeFloor(c.companySize);
   const type: Company["type"] =
+    c.pageKind === "SHOWCASE" ? "Showcase page" : c.companyType === "EDUCATIONAL" ? "Educational institution" :
     c.companyType === "NONPROFIT" ? "Non-profit" : sizeFloor !== null && sizeFloor >= 1000 ? "Enterprise" : "Startup";
 
   const openJobs = c.openJobs ?? 0;
@@ -63,6 +64,7 @@ function mapToCompany(c: EmployerCompany): Company {
     rating: 0,
     reviewCount: 0,
     openJobs,
+    showJobs: c.showJobs,
     isFollowing: false,
     isFeatured: false,
     isHiring: openJobs > 0,

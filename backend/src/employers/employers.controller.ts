@@ -65,7 +65,7 @@ export class EmployersController {
   @Get('companies/:id/hiring-stats')
   async companyHiringStats(@Param('id') id: string) {
     const company = await this.employersService.getCompanyById(id);
-    return { success: true, data: await this.hiringStats.forCompany(company.userId) };
+    return { success: true, data: company.userId ? await this.hiringStats.forCompany(company.userId) : null };
   }
 
   /**
@@ -89,7 +89,7 @@ export class EmployersController {
   @Get('companies/:id/hiring-commitments')
   async companyHiringCommitments(@Param('id') id: string) {
     const company = await this.employersService.getCompanyById(id);
-    return { success: true, data: await this.hiringCommitments.forCompany(company.userId) };
+    return { success: true, data: company.userId ? await this.hiringCommitments.forCompany(company.userId) : null };
   }
 
   /** The same, for the company itself, with the postings and interviews to fix. */

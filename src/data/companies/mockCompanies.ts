@@ -14,7 +14,8 @@ export interface Company {
   isFeatured: boolean;
   isHiring: boolean;
   isTrending: boolean;
-  type: "Startup" | "Enterprise" | "Non-profit";
+  type: "Startup" | "Enterprise" | "Non-profit" | "Educational institution" | "Showcase page";
+  showJobs?: boolean;
   benefits: string[];
   followerGrowth?: number;
   isVerified?: boolean;

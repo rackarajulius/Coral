@@ -24,7 +24,7 @@ import CompanyReviews from '@/components/company/CompanyReviews';
 import CompanyRatingSummary from '@/components/company/CompanyRatingSummary';
 import CompanySimilar from '@/components/company/CompanySimilar';
 import { Button } from '@/components/ui/button';
-import { EmployerCompany, getCompanyById } from '@/lib/api/employerCompany';
+import { companyPageHref, EmployerCompany, getCompanyById } from '@/lib/api/employerCompany';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { trackPageSource } from '@/lib/api/analyticsEvents';
 
@@ -62,7 +62,7 @@ const CompanyProfile = () => {
           }
           // Attribute to the owning user the API resolved — the route param
           // may be a slug or a profile id, neither of which is the employer.
-          const ownerId = (data as { userId?: string }).userId;
+          const ownerId = data.userId;
           if (ownerId) trackPageSource({ companyUserId: ownerId });
         }
       } catch (err) {
@@ -74,13 +74,13 @@ const CompanyProfile = () => {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, location.pathname, location.state, navigate]);
 
   // Named above the early returns so the hook runs on every render, whichever
   // state the page is in. Null while loading — the id in the URL is a slug or a
   // profile id, neither of which is a name worth putting in a tab.
   useDocumentTitle(
-    error ? 'Company not found' : company?.companyName ? `${company.companyName} careers` : null,
+    error ? 'Company not found' : company?.companyName ? company.companyName + (company.userId ? ' careers' : '') : null,
   );
 
   if (id && isLoading) {
@@ -162,6 +162,10 @@ const CompanyProfile = () => {
             </Link>
           )}
           <CompanyHero company={company} />
+          {company?.pageKind === 'EDUCATIONAL' && <p className="mt-4 text-sm font-medium">Educational institution</p>}
+          {company?.pageKind === 'SHOWCASE' && <p className="mt-4 text-sm font-medium">Showcase page
+            {company.parentPage && <> of <Link className="text-link hover:underline" to={companyPageHref(company.parentPage)}>{company.parentPage.companyName}</Link></>}
+          </p>}
         </section>
 
         <CompanyNav />
@@ -171,6 +175,16 @@ const CompanyProfile = () => {
             <article id="about">
               <CompanyAbout company={company} />
             </article>
+            {!!company?.showcases?.length && <section>
+              <h2 className="mb-4 text-xl font-semibold">Showcase pages</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {company.showcases.map((page) => <Link key={page.id} to={companyPageHref(page)}
+                  className="flex items-center gap-3 rounded-xl border bg-card p-4 font-medium hover:border-primary">
+                  {page.companyLogo && <img src={page.companyLogo} alt="" className="h-10 w-10 object-contain" />}
+                  <span className="truncate">{page.companyName}</span>
+                </Link>)}
+              </div>
+            </section>}
 
             <section className="space-y-8">
               <CompanyEVP company={company} />
@@ -196,6 +210,7 @@ const CompanyProfile = () => {
               <CompanyTides company={company} />
             </InView>
 
+            {company?.userId !== null && <>
             {/* Before the reviews: what people say about a company and what
                 it measurably does are two different kinds of evidence, and
                 this is the one no employer can write. */}
@@ -212,13 +227,14 @@ const CompanyProfile = () => {
             <section id="reviews" className="space-y-4">
               {/* Both read the same query key, so the aggregate and the list
                   can never describe different fetches. */}
-              <CompanyRatingSummary employerId={(company as { userId?: string })?.userId} />
-              <CompanyReviews employerId={(company as { userId?: string })?.userId} />
+              <CompanyRatingSummary employerId={company?.userId ?? undefined} />
+              <CompanyReviews employerId={company?.userId ?? undefined} />
             </section>
 
-            <section id="jobs">
+            {company?.showJobs !== false && <section id="jobs">
               <CompanyJobs company={company} />
-            </section>
+            </section>}
+            </>}
 
             <footer>
               <CompanySimilar company={company} />

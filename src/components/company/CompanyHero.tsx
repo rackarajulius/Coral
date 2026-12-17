@@ -42,7 +42,7 @@ const CompanyHero = ({ company }: CompanyHeroProps) => {
   // Helper for metadata to keep the JSX clean
   const founded = company ? company.foundedYear : mockCompany.founded;
   const metaItems = [
-    { icon: Building2, label: company ? company.industries?.[0] : mockCompany.industry },
+    { icon: Building2, label: company ? company.industries?.[0] || company.industry : mockCompany.industry },
     { icon: Users, label: company ? company.companySize : mockCompany.size },
     // Organization type, as on LinkedIn; older pages may not have one yet.
     { icon: Landmark, label: company ? companyTypeLabel(company.companyType) : null },
@@ -124,13 +124,15 @@ const CompanyHero = ({ company }: CompanyHeroProps) => {
                 allowFollow={showFollow}
               />
             )}
-            <Button variant="outline" className="rounded-full border-border/60">
+            {company?.showJobs !== false && <Button variant="outline" className="rounded-full border-border/60" asChild>
+              <a href="#jobs">
               <ExternalLink className="h-4 w-4 mr-2" />
               Jobs
               <Badge variant="secondary" className="ml-2 h-5 min-w-[20px] rounded-full p-0 flex items-center justify-center text-[10px]">
                 {openJobs}
               </Badge>
-            </Button>
+              </a>
+            </Button>}
             {website && (
               <Button variant="ghost" size="icon" aria-label="Visit company website" className="rounded-full border border-border/20" asChild>
                 <a href={website} target="_blank" rel="noopener noreferrer">
