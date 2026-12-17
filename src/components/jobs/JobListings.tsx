@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { accountSide } from "@/lib/accountSide";
+import { prefetchDefaultMatches } from "@/lib/resumeMatcher/prefetch";
+import { previewResumeMatch } from "@/lib/api/resumeMatcher";
 import { ArrowLeft } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/hooks/useAppDispatch";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -37,6 +42,10 @@ const JobListings = () => {
   const dispatch = useAppDispatch();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const side = accountSide(user);
+  const matcherUserId = isAuthenticated && !authLoading && (side === "seeker" || side === "admin") ? user?.id : undefined;
 
   const selectedJobId = useAppSelector((s) => s.jobs.selectedJobId);
   const mobileScrollPosition = useAppSelector((s) => s.jobs.mobileScrollPosition);
@@ -71,6 +80,10 @@ const JobListings = () => {
         dispatch(setLoading(false));
       });
   }, [dispatch]);
+
+  useEffect(() => {
+    if (matcherUserId) void prefetchDefaultMatches(queryClient, matcherUserId, previewResumeMatch);
+  }, [matcherUserId, queryClient]);
 
   /**
    * Opens the job named in the URL.

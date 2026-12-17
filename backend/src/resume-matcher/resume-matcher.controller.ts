@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { countryFromRequest } from '../analytics/geo';
 import { UserRole } from '@prisma/client';
@@ -29,6 +29,14 @@ export class ResumeMatcherController {
   @Get('access')
   getAccess(@CurrentUser() user: User) {
     return { success: true, data: this.service.getAccess(user) };
+  }
+
+  /** The Find Jobs tab can warm the default search without spending an allowance. */
+  @Get('preview')
+  @Header('Cache-Control', 'private, no-store')
+  async preview(@CurrentUser() user: User, @Req() req: Request) {
+    const visitorCountry = countryFromRequest(req) ?? undefined;
+    return { success: true, data: await this.service.preview(user, { visitorCountry }) };
   }
 
   /**

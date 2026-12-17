@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { seatPage, shownProfile } from '../../company/company-page';
-import { CandidateJob, JobSource, SearchInput, cityOf, employmentTypeOf, isoDate, yearlyPay } from './types';
+import { CandidateJob, JobSource, ResultCache, SearchInput, cityOf, employmentTypeOf, isoDate, yearlyPay } from './types';
 
 const CURRENCY: Record<string, string> = { USD: '$', CAD: 'C$', EUR: '€', GBP: '£' };
 
@@ -21,6 +21,10 @@ function webImage(url: string | null | undefined): string | undefined {
 @Injectable()
 export class PlatformJobSource implements JobSource {
   readonly name = 'platform' as const;
+  // Share the public database lookup between a preview and the full search,
+  // including a quick tab switch while the lookup is still in flight. Ranking
+  // and dismissal filtering happen outside this cache, separately per user.
+  private readonly listings = new ResultCache<CandidateJob[]>(60_000, 40);
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -28,7 +32,12 @@ export class PlatformJobSource implements JobSource {
     return true;
   }
 
-  async search({ query, location, limit }: SearchInput): Promise<CandidateJob[]> {
+  search(input: SearchInput): Promise<CandidateJob[]> {
+    const { query, location, limit } = input;
+    return this.listings.get(JSON.stringify([query, location, limit]), () => this.load(input));
+  }
+
+  private async load({ query, location, limit }: SearchInput): Promise<CandidateJob[]> {
     const terms = query
       .split(/\s+/)
       .map((t) => t.trim())

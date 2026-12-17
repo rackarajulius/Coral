@@ -100,6 +100,8 @@ export interface CompanyResearchResult {
 }
 
 export interface MatchRunResult {
+  /** Local results to display while the full search runs after opening the tab. */
+  previewOnly?: true;
   /** false when the seeker hasn't completed a profile yet. */
   hasProfile: boolean;
   /** The role query actually used (derived from the profile, or the search term). */
@@ -207,6 +209,15 @@ export async function runResumeMatch(search?: MatchSearch, signal?: AbortSignal)
   }
   const json = await res.json();
   return json.data as MatchRunResult;
+}
+
+/** Default profile only. The server never starts an external search or AI scoring here. */
+export async function previewResumeMatch(signal: AbortSignal): Promise<MatchRunResult> {
+  const res = await fetch(`${API_BASE_URL}/resume-matcher/preview`, {
+    headers: await authHeaders(), signal, cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Could not preload matches");
+  return (await res.json()).data as MatchRunResult;
 }
 
 /** The same search with its AI scores, re-ranked by them. */

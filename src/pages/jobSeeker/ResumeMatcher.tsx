@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getMyEntitlements, refusalFor, type SeekerMetric } from "@/lib/api/entitlements";
 import { isEntitlementError } from "@/lib/api/entitlementError";
 import { useUpgradePrompt } from "@/stores/upgradePromptStore";
@@ -68,6 +68,7 @@ import { CityAutocomplete } from "@/components/location/CityAutocomplete";
 import { countryNameOf } from "@/lib/location/places";
 import { MATCHER_PATH, handoffParams, readMatcherHandoff } from "@/lib/resumeMatcher/handoff";
 import { JobsTabs } from "@/components/jobs/JobsTabs";
+import { freshMatches, MATCH_FRESH_MS, matchKey, previewKey, searchKey } from "@/lib/resumeMatcher/prefetch";
 
 /**
  * "Anywhere in Uganda, or type a city". Searches cover one country at a
@@ -76,13 +77,6 @@ import { JobsTabs } from "@/components/jobs/JobsTabs";
 function anywherePlaceholder(countryCode: string | undefined): string {
   const country = countryCode ? countryNameOf(countryCode) : undefined;
   return country ? `Anywhere in ${country}, or type a city` : "City, or leave blank for anywhere";
-}
-
-/** A search as part of a cache key: "anywhere" and "the profile's city" stay distinct. */
-function searchKey(search: MatchSearch | undefined): string[] {
-  if (!search) return ["profile"];
-  const place = search.location === undefined ? "profile" : `at:${search.location}`;
-  return [search.query ?? "", place, search.countryCode ?? ""];
 }
 
 const ResumeMatcher = () => {
@@ -111,26 +105,40 @@ const ResumeMatcher = () => {
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const promptedForUser = useRef<string | null>(null);
 
+  // Only observe a preview started on Find Jobs. Direct links and specific
+  // role/location searches go straight to the regular matcher.
+  const userId = user?.id ?? "";
+  const { dataUpdatedAt } = useQuery<MatchRunResult>({
+    queryKey: previewKey(userId), queryFn: skipToken, gcTime: MATCH_FRESH_MS,
+  });
+  const preview = !active && userId && isAuthenticated && dataUpdatedAt
+    ? freshMatches(queryClient, previewKey(userId))
+    : undefined;
+
   /**
    * Runs for every signed-in job seeker. This page used to be a wall for anyone without
    * Premium, which would have denied free users the platform matching their
    * tier includes. The server decides which sources to search and says so.
    */
-  const { data: result, isFetching, isPlaceholderData, isError, error, refetch } = useQuery({
-    queryKey: ["resume-matcher", "run", user?.id ?? "", ...searchKey(active)],
+  const { data: run, isFetching, isPlaceholderData, isError, error, refetch } = useQuery({
+    queryKey: matchKey(userId, active),
+    initialData: preview?.previewOnly ? undefined : preview,
+    initialDataUpdatedAt: preview ? dataUpdatedAt : undefined,
     queryFn: async ({ signal }) => {
       const data = await runResumeMatch(active, signal);
       void queryClient.invalidateQueries({ queryKey: ["entitlements"] });
       return data;
     },
-    enabled: isAuthenticated && !isAuthLoading,
-    staleTime: 5 * 60 * 1000,
+    enabled: !!userId && isAuthenticated && !isAuthLoading,
+    staleTime: MATCH_FRESH_MS,
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[2] === user?.id ? previousData : undefined,
     // Each completed web search can consume allowance; retry explicitly.
     retry: false,
     refetchOnReconnect: false,
   });
+  const showingPreview = !run && !!preview?.matches.length;
+  const result = run ?? (showingPreview ? preview : undefined);
 
   // Web matching returns free platform results rather than throwing an
   // entitlement error. Open the same plan cards as other premium actions,
@@ -161,10 +169,10 @@ const ResumeMatcher = () => {
    * a second request, re-ranked. The page used to wait for the AI (about 7s
    * of a search) before showing anything.
    */
-  const scoringPending = !!result?.matches.some((m) => m.scoringMode === "pending");
+  const scoringPending = !!run?.matches.some((m) => m.scoringMode === "pending");
   useEffect(() => {
     if (!scoringPending || isFetching || isPlaceholderData || !user?.id) return;
-    const key = ["resume-matcher", "run", user.id, ...searchKey(active)];
+    const key = matchKey(user.id, active);
     const controller = new AbortController();
     scoreResumeMatch(active, controller.signal).then(
       (scored) => queryClient.setQueryData(key, scored),
@@ -213,7 +221,9 @@ const ResumeMatcher = () => {
   const notInterested = (m: MatchedJob) => {
     setHidden(m.id, true);
     dismissMatch({ jobId: m.id, title: m.title, company: m.company }).then(
-      () =>
+      () => {
+        // A preview made before this dismissal must not reintroduce it on the next visit.
+        void queryClient.invalidateQueries({ queryKey: previewKey(userId), refetchType: "none" });
         toast(`Hidden: ${m.title}`, {
           description: "You won't be shown this job again.",
           action: {
@@ -226,7 +236,8 @@ const ResumeMatcher = () => {
               });
             },
           },
-        }),
+        });
+      },
       (e: Error) => {
         setHidden(m.id, false);
         toast.error(e.message);
@@ -253,7 +264,7 @@ const ResumeMatcher = () => {
     }
     // An explicit search refreshes even a recently visited query.
     void queryClient.invalidateQueries({
-      queryKey: ["resume-matcher", "run", user?.id ?? "", ...searchKey(next)],
+      queryKey: matchKey(userId, next),
       exact: true,
       refetchType: "none",
     });
@@ -327,7 +338,7 @@ const ResumeMatcher = () => {
 
             {isAuthLoading ? (
               <Centered><Loader2 className="h-4 w-4 animate-spin" /> Loading…</Centered>
-            ) : isError ? (
+            ) : isError && !showingPreview ? (
               <Centered>
                 <span className="text-destructive">{(error as Error)?.message || "Something went wrong."}</span>
                 <Button variant="outline" disabled={isFetching} onClick={() => void refetch({ cancelRefetch: false })}>
@@ -345,7 +356,17 @@ const ResumeMatcher = () => {
                 {result.scope === "platform" && result.webBlockedReason && (
                   <WebScopeNotice reason={result.webBlockedReason} />
                 )}
-                {hasHeuristicScores && (
+                {showingPreview && (
+                  <div role="status" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+                    {isError ? <>
+                      Showing earlier matches. Couldn’t finish the search.
+                      <Button variant="outline" size="sm" onClick={() => void refetch({ cancelRefetch: false })}>Retry</Button>
+                    </> : <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Showing matches while we check for more jobs…
+                    </>}
+                  </div>
+                )}
+                {hasHeuristicScores && !showingPreview && (
                   <p role="status" className="mb-5 rounded-2xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
                     AI scoring is temporarily unavailable. Results labeled “Keyword match” use overlap with your saved skills.
                   </p>
@@ -370,7 +391,7 @@ const ResumeMatcher = () => {
                         Also searched ads in {result.localLanguage}: “{result.localQuery}”
                       </p>
                     )}
-                    {scoringPending && (
+                    {scoringPending && !showingPreview && (
                       <p role="status" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" /> Ranking these against your resume…
                       </p>
@@ -388,7 +409,7 @@ const ResumeMatcher = () => {
                         </Button>
                       </div>
                     ) : (
-                      <MatchList matches={filtered} loading={isFetching} onNotInterested={notInterested} />
+                      <MatchList matches={filtered} loading={isFetching && !showingPreview} onNotInterested={notInterested} />
                     )}
                   </>
                 )}

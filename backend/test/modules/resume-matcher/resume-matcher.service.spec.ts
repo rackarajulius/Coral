@@ -90,6 +90,60 @@ describe('ResumeMatcherService', () => {
     }
   });
 
+  describe('Find Jobs preview', () => {
+    it('loads local matches without contacting providers, scoring, or recording a search', async () => {
+      sources[0].search.mockResolvedValue([job('platform')]);
+      sources[1].search.mockResolvedValue([job('adzuna')]);
+      const preview = await service.preview(user);
+      expect(preview).toMatchObject({
+        scope: 'platform', previewOnly: true, searchedSources: ['platform'],
+        matches: [{ id: 'platform:0', scoringMode: 'pending' }],
+      });
+      for (const source of sources.slice(1)) expect(source.search).not.toHaveBeenCalled();
+      for (const call of [record, prefetch, logoFor, scoreJobMatches, localTitle]) expect(call).not.toHaveBeenCalled();
+
+      const full = await service.run(user, { scoreLater: true });
+      expect(full.scope).toBe('web');
+      expect(full.previewOnly).toBeUndefined();
+      expect(full.matches).toHaveLength(2);
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(await service.preview(user)).toEqual(full);
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(sources[1].search).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets a platform-only visitor open the prefetched matches and score them on demand', async () => {
+      status.mockResolvedValue({ allowed: false, enforced: true, reason: 'PREMIUM_REQUIRED' });
+      sources[0].search.mockResolvedValue([job('platform')]);
+      const preview = await service.preview(user);
+      expect(preview.previewOnly).toBeUndefined();
+      expect(preview.webBlockedReason).toBe('PREMIUM_REQUIRED');
+      expect(scoreJobMatches).not.toHaveBeenCalled();
+      const scored = await service.score(user, {});
+      expect(scored.matches[0].scoringMode).toBe('ai');
+      expect(sources[0].search).toHaveBeenCalledTimes(1);
+      expect(scoreJobMatches).toHaveBeenCalledTimes(1);
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('filters dismissals and never serves a different person’s kept web results', async () => {
+      sources[0].search.mockResolvedValue([job('platform')]);
+      sources[1].search.mockResolvedValue([job('adzuna')]);
+      await service.run(user, { scoreLater: true });
+      dismissed.findMany.mockResolvedValue([{ jobId: 'platform:0', title: 'platform Engineer 0', company: 'Acme' }]);
+      const preview = await service.preview({ ...user, id: 'second-person' });
+      expect(preview.previewOnly).toBe(true);
+      expect(preview.matches).toEqual([]);
+      expect(sources[1].search).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the full search available after a failed preview', async () => {
+      sources[0].search.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([job('platform')]);
+      expect((await service.preview(user)).previewOnly).toBe(true);
+      expect((await service.run(user, { scoreLater: true })).matches).toHaveLength(1);
+    });
+  });
+
   it('returns the full empty contract without searching when there is no usable profile', async () => {
     findProfile.mockResolvedValue(null);
     await expect(service.run(user, { query: '  engineer  ' })).resolves.toEqual({

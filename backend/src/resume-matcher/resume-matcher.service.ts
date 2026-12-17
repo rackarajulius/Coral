@@ -180,6 +180,8 @@ export interface MatchRun {
   localLanguage?: string;
   matches: ResumeMatch[];
   scope: 'platform' | 'web';
+  /** Coral results only. Opening the matcher still needs a complete search. */
+  previewOnly?: true;
   webBlockedReason: MetricStatus['reason'];
   searchedSources: JobSourceName[];
   unavailableSources: JobSourceName[];
@@ -246,6 +248,12 @@ export class ResumeMatcherService {
     return { isPremium: !isPremiumEnforced(this.config, 'matcher.web') || isPremiumUser(user) };
   }
 
+  /** No third-party searches, translations, logo lookups, AI calls or usage
+   * records on Find Jobs. A recent complete run can be reused as-is. */
+  preview(user: User, context: { visitorCountry?: string } = {}): Promise<MatchRun> {
+    return this.searchJobs(user, { scoreLater: true }, context, true);
+  }
+
   /**
    * Matches the signed-in seeker's stored profile (from onboarding) to jobs.
    * `visitorCountry` is where the request came from, when the CDN says: the
@@ -256,6 +264,12 @@ export class ResumeMatcherService {
    * of a search when it worked; the page now shows the jobs without it.
    */
   async run(user: User, dto: RunMatchDto, context: { visitorCountry?: string } = {}): Promise<MatchRun> {
+    return this.searchJobs(user, dto, context, false);
+  }
+
+  private async searchJobs(
+    user: User, dto: RunMatchDto, context: { visitorCountry?: string }, preview: boolean,
+  ): Promise<MatchRun> {
     const startedAt = Date.now();
     const asked = await this.prepare(user, dto, context);
     if (!asked) return noProfile(dto);
@@ -277,12 +291,13 @@ export class ResumeMatcherService {
     const query = this.buildQuery(candidate, dto.query);
     const location = this.buildLocation(candidate, dto);
     const homeCountryCode = this.homeCountry(candidate, context.visitorCountry);
-    const { search, language } = await this.planSearch(query, location, dto.countryCode, homeCountryCode);
+    const { search, language } = await this.planSearch(query, location, dto.countryCode, homeCountryCode, !preview);
     const { countryCode, localQuery } = search;
 
-    const enabled = this.sources.filter(
+    const eligible = this.sources.filter(
       (s) => s.isEnabled() && (s.name === 'platform' || webAllowed),
     );
+    const enabled = preview ? eligible.filter((s) => s.name === 'platform') : eligible;
     const usedWeb = enabled.some((s) => s.name !== 'platform');
 
     const searchedAt = Date.now();
@@ -318,14 +333,14 @@ export class ResumeMatcherService {
           { domain: c.companyDomain, company: c.company, imageUrl: c.logoImageUrl, byName: c.source !== 'platform' },
         ]),
     );
-    const logosLoaded = this.logos.prefetch([...logoSubjects.values()]);
+    const logosLoaded = preview ? Promise.resolve() : this.logos.prefetch([...logoSubjects.values()]);
     const scoringAt = Date.now();
-    const ranked = scoreLater
-      ? this.rank(candidate.parsed, candidates, undefined, 'pending')
+    const ranked = scoreLater || preview
+      ? this.rank(candidate.parsed, candidates, undefined, scoreLater ? 'pending' : 'heuristic')
       : await this.scoreAndRank(candidate.parsed, candidates);
     const scoredAt = Date.now();
     await Promise.all([settleWithin(logosLoaded, scoreLater ? QUICK_LOGO_GRACE_MS : LOGO_GRACE_MS), counted]);
-    const matches = this.withLogos(ranked, logoSubjects);
+    const matches = preview ? ranked : this.withLogos(ranked, logoSubjects);
 
     // Where a search's time goes, so a slow one can be pinned on its cause.
     const aiScored = ranked.some((m) => m.scoringMode === 'ai');
@@ -366,6 +381,10 @@ export class ResumeMatcherService {
       unavailableSources: enabled.filter((_, i) => settled[i].status === 'rejected').map((s) => s.name),
     };
     const complete = run.unavailableSources.length === 0;
+    // A partial preview must never satisfy or replace a real web search.
+    if (preview && (!complete || eligible.length !== enabled.length)) {
+      return { ...run, previewOnly: true };
+    }
     if (scoreLater) {
       // Kept even when a source was missing: the page asks for its scores next.
       this.keepRun(runKey, {
@@ -551,11 +570,12 @@ export class ResumeMatcherService {
     location: string,
     chosenCountry: string | undefined,
     home: string | undefined,
+    translate = true,
   ): Promise<{ search: SearchInput; language: string | undefined }> {
     const place = this.placeOf(location, chosenCountry, home);
     const { countryCode } = place;
     const language = jobAdLanguage(countryCode, place.region);
-    const localQuery = language
+    const localQuery = translate && language
       ? await answerWithin(this.translations.localTitle(query, language), LOCAL_TITLE_WAIT_MS)
       : undefined;
     return {
